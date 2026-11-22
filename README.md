@@ -44,16 +44,19 @@ The project follows the Medallion Architecture.
 * **Silver:** Stores cleaned and structured datasets.
 * **Gold:** Contains analytical dimensions and fact tables.
 
-The Gold layer uses a star schema with one fact table and three dimension tables.
+The Gold layer contains two star schemas.
 
-**Fact table:** `fact_agent_interaction`
+**Agent star schema** (grain: one agent interaction)
 
-**Dimension tables:**
-* `dim_date`
-* `dim_project`
-* `dim_memory_strategy`
+* Fact table: `fact_agent_interaction`
+* Dimensions: `dim_date`, `dim_project`, `dim_memory_strategy`
 
-Primary and foreign key constraints maintain relationships between the fact table and dimensions.
+**Jira star schema** (grain: one Jira issue, built from the semi-structured Jira JSON)
+
+* Fact table: `fact_jira_issue`
+* Dimensions: `dim_jira_project`, `dim_issue_type`, `dim_issue_status`, `dim_issue_priority`
+
+Primary keys on every Gold table and foreign keys from both fact tables to their dimensions maintain the relationships (9 primary keys and 7 foreign keys).
 
 ## 5. Airflow Pipeline
 
@@ -71,16 +74,16 @@ The DAG has a `file_version` parameter (default `v1`). The Agent source file nam
 
 ## 6. dbt Transformations
 
-The project contains eight dbt models:
+The project contains thirteen dbt models:
 
 * Two staging views
 * Two Silver tables
-* Three Gold dimension tables
-* One Gold fact table
+* Seven Gold dimension tables (three for the Agent star schema, four for the Jira star schema)
+* Two Gold fact tables
 
 The Gold relationships are created through a dbt macro executed by Airflow after the transformations.
 
-The project includes 34 dbt tests: uniqueness and not null checks, accepted values, fact to dimension relationships, tests on the Bronze sources and three business rule tests in `dbt/tests`.
+The project includes 49 dbt tests: uniqueness and not null checks, accepted values, fact to dimension relationships, tests on the Bronze sources and four business rule tests in `dbt/tests`.
 
 ## 7. Analytical Questions
 
@@ -91,6 +94,15 @@ The Gold layer supports five analytical questions:
 3. How does memory retrieval latency differ?
 4. Which projects generate the highest number of Agent interactions?
 5. How many historical memories are typically retrieved per interaction?
+
+## 7a. Semi-structured Jira data (bonus)
+
+The Jira issues are semi-structured JSON. The pipeline handles them in four steps:
+
+1. **Extract:** `scripts/ingest_jira.py` reads the JSONL file and stores each issue in `bronze.jira_issues_raw`, with the nested objects as JSONB columns and the complete record in `raw_payload`.
+2. **Flatten:** the staging view `stg_jira_issues` pulls the nested project, issue type, status and priority out of the JSON into plain columns, and `silver_jira_issues` cleans them.
+3. **Dimensional model:** the Gold Jira star schema (`fact_jira_issue` plus four dimensions) stores the flattened data.
+4. **Compare:** `sql/jira_json_vs_relational.sql` answers the same question (issues per project and status) on the raw JSON and on the star schema, and checks that both give identical results. The comparison is described in `docs/semi_structured_jira.md`.
 
 ## 8. Experimental Results
 

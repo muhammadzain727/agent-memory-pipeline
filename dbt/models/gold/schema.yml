@@ -57,3 +57,75 @@ models:
           - relationships:
               to: ref('dim_memory_strategy')
               field: memory_strategy_key
+
+  # ----------------------------------------------------------------------
+  # Jira star schema (semi-structured JSON flattened into dimensions + fact)
+  # ----------------------------------------------------------------------
+  - name: dim_jira_project
+    description: "Jira projects, flattened from the nested Jira JSON."
+    columns:
+      - name: project_key
+        description: "Jira project key, for example HADOOP."
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_issue_type
+    description: "Jira issue types."
+    columns:
+      - name: issue_type_key
+        description: "Issue type name, for example Bug."
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_issue_status
+    description: "Jira issue statuses."
+    columns:
+      - name: status_key
+        description: "Issue status name, for example Open."
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_issue_priority
+    description: "Jira issue priorities."
+    columns:
+      - name: priority_key
+        description: "Issue priority name, for example Major."
+        tests:
+          - unique
+          - not_null
+
+  - name: fact_jira_issue
+    description: "Fact table with one row per Jira issue (grain: issue)."
+    columns:
+      - name: issue_id
+        description: "Unique Jira issue identifier."
+        tests:
+          - unique
+          - not_null
+
+      - name: project_key
+        tests:
+          - relationships:
+              to: ref('dim_jira_project')
+              field: project_key
+
+      - name: issue_type_key
+        tests:
+          - relationships:
+              to: ref('dim_issue_type')
+              field: issue_type_key
+
+      - name: status_key
+        tests:
+          - relationships:
+              to: ref('dim_issue_status')
+              field: status_key
+
+      - name: priority_key
+        tests:
+          - relationships:
+              to: ref('dim_issue_priority')
+              field: priority_key

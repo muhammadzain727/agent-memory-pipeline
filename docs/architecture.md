@@ -32,8 +32,8 @@ flowchart TD
     F --> G["Staging Views"]
     G --> H["Silver Layer"]
 
-    H --> I["Gold Dimensions"]
-    H --> J["Gold Fact Table"]
+    H --> I["Gold Dimensions<br/>(Agent and Jira)"]
+    H --> J["Gold Fact Tables<br/>(Agent and Jira)"]
 
     I --> J
     J --> K["Analytical SQL Queries"]
@@ -110,23 +110,28 @@ The Agent Silver model contains 5,000 experiment interactions. The Jira Silver m
 
 ### Gold Layer
 
-The Gold layer provides an analytical star schema.
+The Gold layer provides two analytical star schemas.
 
-It contains one fact table and three dimension tables.
+**Agent star schema** (grain: one agent interaction)
 
-**Fact table**
-
-`fact_agent_interaction`
-
-Contains interaction measurements such as token consumption, retrieved memory counts, retrieval latency and context reduction.
-
-**Dimension tables**
+`fact_agent_interaction` contains interaction measurements such as token consumption, retrieved memory counts, retrieval latency and context reduction. Its dimensions are:
 
 * `dim_date`: Date related information.
 * `dim_project`: Project information.
 * `dim_memory_strategy`: Memory strategy descriptions.
 
-The fact table connects to all three dimensions using foreign keys. Primary keys are defined on the dimension tables.
+**Jira star schema** (grain: one Jira issue)
+
+`fact_jira_issue` is built from the semi-structured Jira JSON after it has been flattened in staging and Silver. It holds the issue identifiers, the creation and last update dates, the days between them and the length of the summary and description. Its dimensions are:
+
+* `dim_jira_project`: Jira project key and name.
+* `dim_issue_type`: Issue types such as Bug.
+* `dim_issue_status`: Issue statuses such as Open.
+* `dim_issue_priority`: Issue priorities such as Major.
+
+Primary keys are defined on every Gold table, and both fact tables connect to their dimensions through foreign keys (9 primary keys and 7 foreign keys in total).
+
+The agent interactions carry an `issue_id`, but these values are synthetic and do not point to real Jira issues, so the two star schemas are not joined (see `docs/synthetic_data.md`).
 
 ## 6. Airflow Orchestration
 
@@ -152,20 +157,20 @@ The pipeline supports execution date and file version parameters. The Agent sour
 
 dbt manages transformations through model dependencies using `ref()`.
 
-The project contains eight models:
+The project contains thirteen models:
 
 | Layer | Model count |
 |---|---:|
 | Staging | 2 |
 | Silver | 2 |
-| Gold | 4 |
-| Total | 8 |
+| Gold | 9 (2 facts and 7 dimensions) |
+| Total | 13 |
 
 The Gold relationship creation is handled by a dbt macro called `create_gold_constraints`.
 
 Airflow invokes this macro after dbt transformations. It checks whether the constraints already exist before creating them, making the operation safe to retry.
 
-The project contains 34 dbt tests: unique and not null checks on every key, accepted values for the memory strategy, relationship tests from the fact table to each dimension, tests on the bronze sources, and three business rule tests in `dbt/tests` (selected context never above full history, input tokens never below selected context, no context reduction for complete history).
+The project contains 49 dbt tests: unique and not null checks on every key, accepted values for the memory strategy, relationship tests from each fact table to its dimensions, tests on the bronze sources, and four business rule tests in `dbt/tests` (selected context never above full history, input tokens never below selected context, no context reduction for complete history, and the Jira fact table holding every Silver issue).
 
 ## 8. Database Design and Technology Selection
 
@@ -202,10 +207,11 @@ The fresh environment verification produced the following results:
 | Agent Bronze | 5,000 records |
 | Jira Silver | 10,000 records |
 | Agent Silver | 5,000 records |
-| Gold fact table | 5,000 records |
-| dbt models | 8 successful |
-| dbt tests | 34 passed |
-| Gold constraints | 3 primary keys and 3 foreign keys |
+| Gold agent fact table | 5,000 records |
+| Gold Jira fact table | 10,000 records |
+| dbt models | 13 successful |
+| dbt tests | 49 passed |
+| Gold constraints | 9 primary keys and 7 foreign keys |
 | Airflow tasks | 7 successful |
 
 The five analytical queries were also executed successfully.
