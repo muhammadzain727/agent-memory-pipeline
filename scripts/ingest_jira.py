@@ -9,18 +9,26 @@ never creates duplicates. Each run is recorded in audit.pipeline_runs.
 
 import argparse
 import json
+import os
 from datetime import date, datetime
 from pathlib import Path
 
 from psycopg2.extras import Json, execute_values
 
 from db_connection import get_connection
+from jira_io import detect_encoding
 from pipeline_audit import (
     ensure_audit_objects, fail_run, finish_run, start_run
 )
 
 
-DEFAULT_FILE = "/opt/airflow/data/jira/extracted/apache_issues_10000.jsonl"
+# The path comes from the JIRA_DATA_FILE environment variable (see .env.example)
+# so no machine specific path is hardcoded. The value below is only the
+# fallback that matches the Docker Compose volume layout.
+DEFAULT_FILE = os.getenv(
+    "JIRA_DATA_FILE",
+    "/opt/airflow/data/jira/extracted/apache_issues_10000.jsonl"
+)
 
 SOURCE_NAME = "jira_apache_issues"
 
@@ -53,16 +61,37 @@ def as_text(value):
     return None if value is None else str(value)
 
 
+def validate_records(records):
+    """Reject the file before loading when the fields dbt needs are missing.
+
+    Row layout: (issue_id, issue_key, project_info, ...). Every issue needs a
+    key and a project, otherwise the silver layer would drop it silently.
+    """
+    no_key = sum(1 for row in records if not row[1])
+    no_project = sum(1 for row in records if row[2] is None)
+
+    if no_key or no_project:
+        raise ValueError(
+            f"Jira validation failed: {no_key} issues without a key and "
+            f"{no_project} issues without a project (of {len(records)})."
+        )
+
+
 def read_records(data_file, file_version):
-    """Read the Jira JSON lines file (UTF-16) and build the insert rows."""
+    """Read the Jira JSON lines file and build the insert rows."""
 
     if not data_file.exists():
-        raise FileNotFoundError(f"File not found: {data_file}")
+        raise FileNotFoundError(
+            f"File not found: {data_file}. Download the Jira dataset or "
+            "create the sample (see README, section Jira data)."
+        )
+
+    encoding = detect_encoding(data_file)
 
     records = []
     seen_ids = set()
 
-    with data_file.open("r", encoding="utf-16") as file:
+    with data_file.open("r", encoding=encoding) as file:
         for line_number, line in enumerate(file, start=1):
             if not line.strip():
                 continue
@@ -111,6 +140,8 @@ def read_records(data_file, file_version):
 
     if not records:
         raise ValueError("No Jira records found")
+
+    validate_records(records)
 
     return records
 

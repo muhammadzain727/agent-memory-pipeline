@@ -41,6 +41,7 @@ services:
       - ./airflow/logs:/opt/airflow/logs
       - ./dbt:/opt/airflow/dbt
       - ./data:/opt/airflow/data
+      - ./sample_data:/opt/airflow/sample_data
       - ./scripts:/opt/airflow/scripts
     command: standalone
 

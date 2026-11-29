@@ -22,7 +22,7 @@ htmlcov/
 # ---------- Secrets / credentials ----------
 .env
 .env.*
-.env.example
+!.env.example
 *.pem
 *.key
 *.p12
@@ -36,6 +36,8 @@ gcp-key*.json
 .snowflake/
 profiles.yml
 !profiles.yml.example
+# dbt/profiles.yml is tracked on purpose: it only reads environment variables
+!dbt/profiles.yml
 
 # ---------- Data files ----------
 data/
@@ -74,6 +76,7 @@ temp/
 
 # Keep small sample / fixture data if needed
 !tests/fixtures/**
+!sample_data/
 !sample_data/**
 
 # ---------- Airflow ----------

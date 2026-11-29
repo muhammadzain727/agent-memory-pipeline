@@ -9,6 +9,16 @@ models:
         tests:
           - unique
           - not_null
+      - name: year
+        description: "Calendar year."
+      - name: month
+        description: "Month number, 1 to 12."
+      - name: day
+        description: "Day of the month."
+      - name: month_name
+        description: "English month name without padding, for example January."
+      - name: day_name
+        description: "English weekday name without padding, for example Monday."
 
   - name: dim_project
     description: "Dimension containing Agent project information."
@@ -18,6 +28,10 @@ models:
         tests:
           - unique
           - not_null
+      - name: project_id
+        description: "Source project identifier (same as project_key)."
+      - name: project_name
+        description: "Display name, for example Project 100."
 
   - name: dim_memory_strategy
     description: "Dimension containing the memory strategies."
@@ -29,7 +43,7 @@ models:
           - not_null
 
   - name: fact_agent_interaction
-    description: "Fact table containing Agent interaction measurements."
+    description: "Fact table containing Agent interaction measurements (grain: one interaction). Incremental model."
     columns:
       - name: interaction_id
         description: "Unique Agent interaction identifier."
@@ -38,6 +52,7 @@ models:
           - not_null
 
       - name: date_key
+        description: "Date of the interaction (foreign key to dim_date)."
         tests:
           - not_null
           - relationships:
@@ -45,6 +60,7 @@ models:
               field: date_key
 
       - name: project_key
+        description: "Agent project (foreign key to dim_project)."
         tests:
           - not_null
           - relationships:
@@ -52,6 +68,7 @@ models:
               field: project_key
 
       - name: memory_strategy_key
+        description: "Memory strategy used (foreign key to dim_memory_strategy)."
         tests:
           - not_null
           - relationships:
@@ -61,6 +78,27 @@ models:
   # ----------------------------------------------------------------------
   # Jira star schema (semi-structured JSON flattened into dimensions + fact)
   # ----------------------------------------------------------------------
+      - name: user_id
+        description: "Synthetic user identifier, 1 to 100."
+      - name: issue_id
+        description: "Synthetic issue number. It does not link to the Jira dataset."
+      - name: full_history_tokens
+        description: "Tokens the complete history would need."
+      - name: selected_context_tokens
+        description: "Tokens of the context the strategy actually selected."
+      - name: input_tokens
+        description: "Total input tokens sent to the model (selected context plus the question)."
+      - name: retrieved_memory_count
+        description: "Number of memories retrieved for the interaction."
+      - name: retrieval_latency_ms
+        description: "Time spent retrieving memories, in milliseconds."
+      - name: response_latency_ms
+        description: "Time the model needed to answer, in milliseconds."
+      - name: context_reduction_pct
+        description: "Share of the full history that was NOT sent, in percent."
+      - name: ingested_at
+        description: "When the row was loaded into bronze. Used as the watermark for incremental runs."
+
   - name: dim_jira_project
     description: "Jira projects, flattened from the nested Jira JSON."
     columns:
@@ -98,7 +136,7 @@ models:
           - not_null
 
   - name: fact_jira_issue
-    description: "Fact table with one row per Jira issue (grain: issue)."
+    description: "Fact table with one row per Jira issue (grain: issue). Incremental model."
     columns:
       - name: issue_id
         description: "Unique Jira issue identifier."
@@ -107,25 +145,43 @@ models:
           - not_null
 
       - name: project_key
+        description: "Jira project (foreign key to dim_jira_project)."
         tests:
           - relationships:
               to: ref('dim_jira_project')
               field: project_key
 
       - name: issue_type_key
+        description: "Issue type (foreign key to dim_issue_type)."
         tests:
           - relationships:
               to: ref('dim_issue_type')
               field: issue_type_key
 
       - name: status_key
+        description: "Issue status (foreign key to dim_issue_status)."
         tests:
           - relationships:
               to: ref('dim_issue_status')
               field: status_key
 
       - name: priority_key
+        description: "Issue priority (foreign key to dim_issue_priority)."
         tests:
           - relationships:
               to: ref('dim_issue_priority')
               field: priority_key
+      - name: issue_key
+        description: "Human readable Jira key, for example HADOOP-1234."
+      - name: created_date
+        description: "Date the issue was created."
+      - name: updated_date
+        description: "Date of the last update."
+      - name: days_to_last_update
+        description: "Days between creation and the last update."
+      - name: summary_length
+        description: "Number of characters in the issue summary."
+      - name: description_length
+        description: "Number of characters in the issue description."
+      - name: ingested_at
+        description: "When the row was loaded into bronze. Used as the watermark for incremental runs."

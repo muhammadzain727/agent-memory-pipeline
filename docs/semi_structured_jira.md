@@ -25,7 +25,7 @@ Grain: one row per Jira issue.
 | `dim_issue_status` | `status_key` (PK) | 6 |
 | `dim_issue_priority` | `priority_key` (PK) | 5 |
 
-The constraints are created by the dbt macro `create_gold_constraints` after every build. The Gold schema now has 9 primary keys and 7 foreign keys in total (both star schemas). The tests for this star schema are in `dbt/models/gold/schema.yml` and `dbt/tests/assert_jira_fact_has_all_silver_issues.sql`; the full dbt run passes 49 of 49 tests.
+The constraints are created by the dbt macro `create_gold_constraints` after every build. The Gold schema now has 9 primary keys and 7 foreign keys in total (both star schemas). The tests for this star schema are in `dbt/models/gold/schema.yml` and `dbt/tests/assert_jira_fact_has_all_silver_issues.sql`; the full dbt run passes 55 of 55 tests.
 
 The dates in the source are text. The fact model converts a date only when the text starts with `yyyy-mm-dd`; otherwise the value stays empty.
 

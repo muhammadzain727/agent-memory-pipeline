@@ -9,6 +9,12 @@ models:
         tests:
           - unique
           - not_null
+      - name: interaction_time
+        description: "Timestamp of the interaction (renamed from interaction_timestamp)."
+      - name: memory_strategy
+        description: "Memory strategy used."
+      - name: ingested_at
+        description: "Load time in bronze (renamed from loaded_at)."
 
   - name: stg_jira_issues
     description: "View over bronze Jira issues. Extracts project, type, status and priority from the JSON."
@@ -18,3 +24,17 @@ models:
         tests:
           - unique
           - not_null
+      - name: issue_key
+        description: "Human readable Jira key."
+      - name: project_key
+        description: "Project key taken from the JSON (fields.project.key)."
+      - name: issue_type
+        description: "Issue type name taken from the JSON."
+      - name: status
+        description: "Status name taken from the JSON."
+      - name: priority
+        description: "Priority name taken from the JSON."
+      - name: created_at
+        description: "Creation time as text, exactly as in the source."
+      - name: updated_at
+        description: "Update time as text, exactly as in the source."

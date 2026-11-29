@@ -151,7 +151,7 @@ Both ingestion branches must finish before dbt transformations begin.
 
 After the Gold models are built, the relationship task creates the database constraints. Finally, dbt executes its data quality tests.
 
-The pipeline supports execution date and file version parameters. The Agent source file name contains the version (`agent_conversations_v1.json`), and the version is stored in the `file_version` column of both bronze tables. Every load is an upsert on the business key, so running the pipeline again for the same file creates no duplicates; the audit table records how many rows were inserted and how many were updated.
+The DAG has two parameters, both validated with a regular expression before any task starts because they are used inside shell commands: `file_version` (default `v1`) and `jira_file` (default: environment variable `JIRA_DATA_FILE`). The Airflow logical date (`{{ ds }}`) is passed to the loaders as the run date. The Agent source file name contains the version (`agent_conversations_v1.json`) and the version also selects the random seed (v1 = 42, v2 = 43), so a new version is really new data: loading v2 after v1 updates the same 5,000 interactions with new values. The version is stored in the `file_version` column of both bronze tables. Every load is an upsert on the business key, so running the pipeline again for the same file creates no duplicates; the audit table records how many rows were inserted and how many were updated.
 
 ## 7. dbt Transformation Design
 
@@ -166,15 +166,17 @@ The project contains thirteen models:
 | Gold | 9 (2 facts and 7 dimensions) |
 | Total | 13 |
 
+Materialization: the staging models are views. The two Silver models and the two Gold fact tables are **incremental models** with a unique key (`interaction_id` or `issue_id`) and indexes: after the first build, only rows whose bronze `ingested_at` is newer than the newest row already in the table are processed, and `unique_key` makes dbt replace the old version of an updated row. The seven Gold dimensions are small and are rebuilt on every run. Because the fact tables are dropped-and-referenced by foreign keys, each Jira fact depends explicitly on its dimensions so that dbt never rebuilds a dimension while the fact table is being written (this avoided a deadlock found during testing). After a change to a model definition, rebuild once with `dbt run --full-refresh`.
+
 The Gold relationship creation is handled by a dbt macro called `create_gold_constraints`.
 
 Airflow invokes this macro after dbt transformations. It checks whether the constraints already exist before creating them, making the operation safe to retry.
 
-The project contains 49 dbt tests: unique and not null checks on every key, accepted values for the memory strategy, relationship tests from each fact table to its dimensions, tests on the bronze sources, and four business rule tests in `dbt/tests` (selected context never above full history, input tokens never below selected context, no context reduction for complete history, and the Jira fact table holding every Silver issue).
+The project contains 55 dbt tests: unique and not null checks on every key, accepted values for the memory strategy, relationship tests from each fact table to its dimensions, tests on the bronze sources, and ten singular tests in `dbt/tests`: four business rules (selected context never above full history, input tokens never below selected context, no context reduction for complete history, the Jira fact table holding every Silver issue), two row-count floors, two bronze-to-silver-to-gold reconciliations, a value range test for the Agent measures and a check that the Jira dates were converted to real dates.
 
 ## 8. Database Design and Technology Selection
 
-PostgreSQL 16 was selected as the database engine because it provides relational data storage, SQL querying, JSONB support, primary and foreign key constraints, and compatibility with Airflow and dbt.
+PostgreSQL 16 was selected as the database engine because it provides relational data storage, SQL querying, JSONB support, primary and foreign key constraints, and compatibility with Airflow and dbt. The full justification (data volume, query patterns, update patterns, deployment, and a comparison with DuckDB and ClickHouse) is in Report.pdf, section 2.
 
 The database separates data into four schemas:
 
@@ -210,7 +212,7 @@ The fresh environment verification produced the following results:
 | Gold agent fact table | 5,000 records |
 | Gold Jira fact table | 10,000 records |
 | dbt models | 13 successful |
-| dbt tests | 49 passed |
+| dbt tests | 55 passed |
 | Gold constraints | 9 primary keys and 7 foreign keys |
 | Airflow tasks | 7 successful |
 

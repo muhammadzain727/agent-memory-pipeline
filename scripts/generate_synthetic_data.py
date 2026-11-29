@@ -1,6 +1,7 @@
 import argparse
 import json
 import random
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -32,6 +33,21 @@ RESPONSES = [
     "The historical issue records provide the context needed for this answer.",
     "Here is a summary of the relevant project information."
 ]
+
+
+def seed_for_version(file_version):
+    """Each file version has its own seed, so a new version is new data.
+
+    v1 -> 42 (the default), v2 -> 43, v3 -> 44 ... A version without a number
+    (for example "test") uses the default seed. The interaction ids stay the
+    same, so loading v2 after v1 updates the existing rows with new values.
+    """
+    match = re.search(r"(\d+)$", file_version)
+
+    if match and int(match.group(1)) >= 1:
+        return DEFAULT_SEED + int(match.group(1)) - 1
+
+    return DEFAULT_SEED
 
 
 def generate_records(seed=DEFAULT_SEED):
@@ -106,10 +122,17 @@ def main():
         help="Path of the JSON file to write."
     )
     parser.add_argument(
-        "--seed", type=int, default=DEFAULT_SEED,
-        help="Random seed (default 42)."
+        "--file-version", default="v1",
+        help="File version, for example v1 or v2. Sets the seed."
+    )
+    parser.add_argument(
+        "--seed", type=int, default=None,
+        help="Random seed. Overrides the seed derived from --file-version."
     )
     args = parser.parse_args()
+
+    if args.seed is None:
+        args.seed = seed_for_version(args.file_version)
 
     output_file = Path(args.output)
     records = generate_records(args.seed)

@@ -1,191 +1,211 @@
 # Data Engineering for Long Term AI Agent Memory Management
 
-## 1. Project Overview
+Project 2 (implemented data warehouse and ETL pipeline), Data Engineering, University of Tartu, fall 2026.
+Report: [`Report.pdf`](Report.pdf) (5 pages).
 
-This project develops a data engineering pipeline to study how different memory management strategies can reduce the amount of historical context required by AI Agents.
+## 1. Project overview
 
-The project combines public Jira issue data with synthetic AI Agent interaction data. It uses Apache Airflow for pipeline orchestration, PostgreSQL for data storage, and dbt for data transformations and quality testing.
+The pipeline compares three memory strategies for AI agents: `complete_history`, `recent_context_retrieval` and `retrieval_compression`. It loads synthetic agent interactions and public Jira issues into PostgreSQL, transforms them through a Bronze, Staging, Silver and Gold (medallion) architecture with dbt, and answers the five analytical questions of Project 1 on a Gold star schema. Apache Airflow runs everything as one DAG.
 
-The main objective is to organize historical data and evaluate three memory strategies:
+**Important:** the agent interactions, token counts and latencies are synthetic experimental data. They show that the pipeline works; they are not measurements of a real agent.
 
-1. Complete History
-2. Recent Context with Retrieval
-3. Retrieval with Compression
+## 2. Technologies and dependencies
 
-**Important:** AI Agent interactions and their token and latency measurements are synthetic experimental data. They do not represent real production Agent performance.
+| Component | Version | Where it is defined |
+|---|---|---|
+| PostgreSQL | 16 | `docker-compose.yml` |
+| Apache Airflow (standalone, SequentialExecutor) | 2.10.5, Python 3.11 | `airflow/Dockerfile` |
+| dbt-postgres | 1.9.0 (in `/opt/dbt-venv`) | `airflow/Dockerfile` |
+| pandas, psycopg2-binary | 2.2.3, 2.9.10 | `airflow/Dockerfile` |
+| Docker Compose | v2 | host machine |
 
-## 2. Technologies Used
+## 3. Data sources
 
-* Python for data generation and ingestion
-* PostgreSQL 16 for database storage
-* Apache Airflow for pipeline orchestration
-* dbt for data transformations and testing
-* Docker Compose for environment management
-* SQL for analytical queries
+* **Jira issues:** the Public Jira Dataset (Zenodo, https://zenodo.org/records/15719919), Apache projects. The pipeline reads one JSON object per line (`id`, `key`, `fields.project`, `fields.issuetype`, `fields.status`, `fields.priority`, dates, summary, description). The dataset file is UTF-16 encoded; the loader detects UTF-16 and UTF-8 automatically. The results in this README and in the report use the first 10,000 Apache issues (`apache_issues_10000.jsonl`, 576 MB, not in Git). A 25-issue sample is committed in `sample_data/jira/` so a fresh clone runs without the big file (section 9).
+* **Synthetic agent interactions:** 5,000 rows generated inside the DAG (`scripts/generate_synthetic_data.py`, seed 42 for version `v1`). Details in `docs/synthetic_data.md`.
 
-## 3. Data Sources
+## 4. Architecture
 
-The project uses two data sources:
+| Layer | Schema | Content |
+|---|---|---|
+| Bronze | `bronze` | Raw rows, full record as JSONB, `file_version`, load time |
+| Staging | `staging` | 2 views: select and rename fields, extract the nested Jira JSON |
+| Silver | `silver` | 2 **incremental** tables with unique key and indexes; cleaned, typed (Jira dates are real `DATE`s) |
+| Gold | `gold` | Two star schemas: 7 dimension tables and 2 **incremental** fact tables |
+| Audit | `audit` | `pipeline_runs`: status, processed, inserted, updated per load |
 
-**Jira Dataset**
+**Agent star schema** (grain: one interaction): `fact_agent_interaction` with `dim_date`, `dim_project`, `dim_memory_strategy`.
+**Jira star schema** (grain: one issue): `fact_jira_issue` with `dim_jira_project`, `dim_issue_type`, `dim_issue_status`, `dim_issue_priority`.
+9 primary keys and 7 foreign keys are created by the macro `create_gold_constraints`. Full description: `docs/architecture.md`; ER diagram: `docs/screenshots/gold_star_schema_erd.png`.
 
-Public Jira issue data containing historical project and issue information. The pipeline processes a sample of 10,000 Jira issues.
+## 5. Airflow pipeline
 
-**Synthetic Agent Interaction Dataset**
+![Airflow DAG](docs/diagrams/airflow_dag_diagram.png)
 
-Approximately 5,000 synthetic Agent interactions containing timestamps, project information, memory strategies, token counts, retrieved memory counts and latency measurements.
+Screenshot of a successful run (all 7 tasks green):
 
-## 4. Data Architecture
+![Airflow DAG run](docs/screenshots/airflow_dag_success_7_tasks.png)
 
-The project follows the Medallion Architecture.
+| # | Task | What it does |
+|---|---|---|
+| 1 | `generate_agent_data` | Generate the synthetic file `agent_conversations_<file_version>.json` |
+| 2 | `validate_agent_data` | Reject the file if a quality rule is broken |
+| 3 | `load_agent_bronze_data` | Upsert into Bronze, write an audit row |
+| 4 | `load_jira_bronze_data` | Validate the Jira file, upsert into Bronze, write an audit row |
+| 5 | `dbt_transformations` | Build staging, Silver and Gold (13 models) |
+| 6 | `create_gold_relationships` | Create the Gold primary and foreign keys |
+| 7 | `dbt_data_quality_tests` | Run the 55 dbt tests |
 
-* **Bronze:** Stores raw Jira and Agent interaction records.
-* **Staging:** Provides initial views and extracts required fields from raw data.
-* **Silver:** Stores cleaned and structured datasets.
-* **Gold:** Contains analytical dimensions and fact tables.
+DAG settings: `@daily`, no catch-up, `max_active_runs=1`, 1 retry after 2 minutes, a failure callback that logs the failed task.
 
-The Gold layer contains two star schemas.
+**Parameters** (both are validated with a regular expression before the run starts, because they are used in shell commands):
 
-**Agent star schema** (grain: one agent interaction)
+| Parameter | Default | Meaning |
+|---|---|---|
+| `file_version` | `v1` | Selects the agent file and its random seed (`v1` = 42, `v2` = 43). Stored in both Bronze tables. |
+| `jira_file` | env `JIRA_DATA_FILE` | Absolute path of the Jira JSONL file inside the container |
 
-* Fact table: `fact_agent_interaction`
-* Dimensions: `dim_date`, `dim_project`, `dim_memory_strategy`
+The Airflow logical date (`ds`) is passed to the loaders as the run date.
 
-**Jira star schema** (grain: one Jira issue, built from the semi-structured Jira JSON)
+**Idempotent and incremental:** every load is `INSERT ... ON CONFLICT DO UPDATE`, so a repeated run creates no duplicates. The Silver and fact models only process rows whose Bronze `ingested_at` is newer than what they already hold. Try it: trigger the DAG with `{"file_version": "v2"}` after `v1`; the same 5,000 interactions are updated with new values (audit: 0 inserted, 5,000 updated) and flow through to Gold.
 
-* Fact table: `fact_jira_issue`
-* Dimensions: `dim_jira_project`, `dim_issue_type`, `dim_issue_status`, `dim_issue_priority`
+## 6. dbt models and tests
 
-Primary keys on every Gold table and foreign keys from both fact tables to their dimensions maintain the relationships (9 primary keys and 7 foreign keys).
+![dbt lineage](docs/diagrams/dbt_lineage_diagram.png)
 
-## 5. Airflow Pipeline
+* 13 models (2 staging views, 2 incremental Silver tables, 7 Gold dimensions, 2 incremental Gold facts) and 2 sources. Every model and column has a description in the `schema.yml` files.
+* 55 tests: unique/not-null on every key, accepted values, relationships fact to dimension, tests on the Bronze sources, and 10 singular tests in `dbt/tests` (4 business rules, 2 row-count floors, 2 bronze-silver-gold reconciliations, 1 value-range test, 1 date-conversion check).
+* `dbt docs generate` and `dbt docs serve` give the interactive lineage graph.
 
-Airflow orchestrates the complete pipeline through seven tasks:
+Result of the test task of a clean run:
 
-1. `generate_agent_data`: generate the synthetic Agent interactions (fixed seed 42).
-2. `validate_agent_data`: reject the file if any quality rule is broken.
-3. `load_agent_bronze_data`: upsert the Agent data into Bronze.
-4. `load_jira_bronze_data`: upsert the Jira data into Bronze.
-5. `dbt_transformations`: build staging, Silver and Gold.
-6. `create_gold_relationships`: add Gold primary and foreign keys.
-7. `dbt_data_quality_tests`: run the dbt tests.
+![dbt tests](docs/screenshots/dbt_tests_55_passed.png)
 
-The DAG has a `file_version` parameter (default `v1`). The Agent source file name contains the version (`agent_conversations_v1.json`) and the version is stored in both Bronze tables. Both loads are upserts on the business key, so re-running the pipeline creates no duplicates, and each load writes a row with the inserted and updated counts to `audit.pipeline_runs`.
+## 7. Analytical queries and results
 
-## 6. dbt Transformations
+All queries are in `sql/analytical_queries.sql`. Queries 1 to 5 are the Project 1 example queries, joined to the dimension tables; query 6 is a monthly trend, query 7 a Jira question. The full output of the last run is saved in `docs/query_results.txt`.
 
-The project contains thirteen dbt models:
+| Q | Business question | complete_history | recent_context_retrieval | retrieval_compression |
+|---|---|---:|---:|---:|
+| 1 | Average context reduction (%) | 0.00 | 60.02 | 83.80 |
+| 2 | Average input tokens | 7,289.87 | 2,571.66 | 1,206.49 |
+| 3 | Average retrieval latency (ms) | 0.00 | 60.35 | 108.54 |
+| 5 | Average retrieved memories per interaction | 0.00 | 4.99 | 6.03 |
 
-* Two staging views
-* Two Silver tables
-* Seven Gold dimension tables (three for the Agent star schema, four for the Jira star schema)
-* Two Gold fact tables
+Q4, interactions per project: Project 200 = 1,709, Project 100 = 1,650, Project 300 = 1,641 (total 5,000).
+Q6, monthly trend (January and February 2026): average input tokens per strategy stay stable over time, for example 7,237.62 / 2,572.32 / 1,205.35 in January against 7,366.09 / 2,570.69 / 1,208.15 in February.
+Q7, Jira issues per project and status: see `docs/query_results.txt`.
 
-The Gold relationships are created through a dbt macro executed by Airflow after the transformations.
+Screenshots of the five Project 1 queries: `docs/screenshots/query_01_context_reduction.png` to `query_05_retrieved_memories.png`.
 
-The project includes 49 dbt tests: uniqueness and not null checks, accepted values, fact to dimension relationships, tests on the Bronze sources and four business rule tests in `dbt/tests`.
+## 8. Bonus: semi-structured Jira data (JSON)
 
-## 7. Analytical Questions
+1. **Extract:** `scripts/ingest_jira.py` reads the JSONL file (UTF-16 or UTF-8), validates it (key and project present, no duplicate id) and stores each issue in `bronze.jira_issues_raw`: nested objects as JSONB columns, the whole record in `raw_payload`.
+2. **Flatten:** the staging view and `silver_jira_issues` pull project, type, status, priority and dates out of the JSON.
+3. **Dimensional model:** the Jira star schema in Gold.
+4. **Compare:** `sql/jira_json_vs_relational.sql` answers one question on the raw JSON and on the star schema and checks that both are identical. Measured on the 10,000 issues: about 80 times faster on the star schema (median 6.7 ms against 519.8 ms) and 1.4 MB against 217 MB, with enforced keys; the JSONB table keeps the complete record and new fields without a model change. One machine, no JSON indexes tested. See `docs/semi_structured_jira.md`.
 
-The Gold layer supports five analytical questions:
-
-1. How much context can be reduced using different memory strategies?
-2. How does input token consumption differ between strategies?
-3. How does memory retrieval latency differ?
-4. Which projects generate the highest number of Agent interactions?
-5. How many historical memories are typically retrieved per interaction?
-
-## 7a. Semi-structured Jira data (bonus)
-
-The Jira issues are semi-structured JSON. The pipeline handles them in four steps:
-
-1. **Extract:** `scripts/ingest_jira.py` reads the JSONL file and stores each issue in `bronze.jira_issues_raw`, with the nested objects as JSONB columns and the complete record in `raw_payload`.
-2. **Flatten:** the staging view `stg_jira_issues` pulls the nested project, issue type, status and priority out of the JSON into plain columns, and `silver_jira_issues` cleans them.
-3. **Dimensional model:** the Gold Jira star schema (`fact_jira_issue` plus four dimensions) stores the flattened data.
-4. **Compare:** `sql/jira_json_vs_relational.sql` answers the same question (issues per project and status) on the raw JSON and on the star schema, and checks that both give identical results. The comparison is described in `docs/semi_structured_jira.md`.
-
-## 8. Experimental Results
-
-The synthetic experiment produced the following results:
-
-| Memory strategy | Context reduction | Average input tokens | Retrieval latency |
-|---|---:|---:|---:|
-| Retrieval with Compression | 83.80% | 1,206.49 | 108.54 ms |
-| Recent Context with Retrieval | 60.02% | 2,571.66 | 60.35 ms |
-| Complete History | 0.00% | 7,289.87 | 0.00 ms |
-
-These results demonstrate the tradeoff between context reduction, token consumption and retrieval latency within the synthetic experiment. All token counts and latencies are generated from fixed random ranges (see `docs/synthetic_data.md`), so the results show that the pipeline works, not how a real agent performs.
-
-## 9. Running the Project
+## 9. Running the project
 
 ### Prerequisites
+Docker Desktop (or Docker Engine with Compose v2) and Git. About 3 GB of disk space.
 
-* Docker Desktop
-* Git
-* PostgreSQL compatible database client, such as pgAdmin
+### Environment variables
+
+| Variable | Used by | Example | Meaning |
+|---|---|---|---|
+| `POSTGRES_DB` | PostgreSQL, scripts, dbt | `agent_memory` | Database name |
+| `POSTGRES_USER` | PostgreSQL, scripts, dbt | `admin` | Database user |
+| `POSTGRES_PASSWORD` | PostgreSQL, scripts, dbt | `change_me` | Database password (no default in the code) |
+| `DB_HOST` | scripts, dbt | `postgres` | Host name inside the Docker network |
+| `DB_PORT` | scripts, dbt | `5432` | Port inside the Docker network (the host port is 5433) |
+| `JIRA_DATA_FILE` | DAG, `ingest_jira.py` | `/opt/airflow/sample_data/jira/apache_issues_sample.jsonl` | Jira file as a path inside the container |
+| `AIRFLOW_UID` | Airflow image | `50000` | User id of the Airflow process |
 
 ### Setup
-
-Clone the repository:
 
 ```bash
 git clone https://github.com/muhammadzain727/agent-memory-pipeline.git
 cd agent-memory-pipeline
 ```
 
-Create the environment file:
+Create the environment file. Windows PowerShell: `Copy-Item .env.example .env`. Linux or macOS: `cp .env.example .env`. Then set a password in `.env`.
 
 ```bash
-cp .env.example .env
+docker compose up -d --build
+docker compose ps
 ```
 
-Configure the required environment variables in `.env`.
+PostgreSQL must be `healthy`. On the first start `db/init/01_init.sql` creates the `bronze` and `audit` schemas and the raw tables (to start from scratch: `docker compose down -v`).
 
-Set `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` in `.env`. The same values are used by PostgreSQL, the ingestion scripts and dbt.
+### Jira data
 
-Place the Jira JSONL file at `data/jira/extracted/apache_issues_10000.jsonl`. It is about 550 MB, so it is not included in the Git repository.
+* **Quick start (default):** `.env.example` points to the committed sample `sample_data/jira/apache_issues_sample.jsonl` (25 issues). Nothing to download.
+* **Full 10,000 issues:** download the dataset from Zenodo (link in section 3), extract the first 10,000 Apache issues as JSON lines, save them as `data/jira/extracted/apache_issues_10000.jsonl` and set `JIRA_DATA_FILE=/opt/airflow/data/jira/extracted/apache_issues_10000.jsonl` in `.env` (then `docker compose up -d`). To run the DAG once on another file without editing `.env`, trigger it with `{"jira_file": "/opt/airflow/data/jira/extracted/apache_issues_10000.jsonl"}`.
+* **Make a new sample** from the full file (UTF-8 output, committed in Git):
+  `docker compose exec airflow /opt/dbt-venv/bin/python /opt/airflow/scripts/make_jira_sample.py --input /opt/airflow/data/jira/extracted/apache_issues_10000.jsonl --output /opt/airflow/sample_data/jira/apache_issues_sample.jsonl --count 25`
 
-The first start creates the `bronze` and `audit` schemas from `db/init/01_init.sql` (PostgreSQL runs it only when the data volume is new; use `docker compose down -v` to start from scratch).
+### Run the pipeline
 
-Build and start the containers:
+1. Open http://localhost:8080. User `admin`; the generated password is shown by
+   `docker compose exec airflow cat /opt/airflow/standalone_admin_password.txt`
+2. New DAGs start paused. Unpause and trigger `agent_memory_pipeline` in the UI, or:
+   ```bash
+   docker compose exec airflow airflow dags unpause agent_memory_pipeline
+   docker compose exec airflow airflow dags trigger agent_memory_pipeline
+   ```
+3. When all 7 tasks are green, verify everything and save the output:
+   ```bash
+   docker compose exec -T postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB' < sql/verify_pipeline.sql
+   docker compose exec -T postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB' < sql/analytical_queries.sql
+   ```
+   On Windows PowerShell (no `<` redirect): `Get-Content sql\verify_pipeline.sql | docker compose exec -T postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'`
+   `sql/verify_pipeline.sql` checks row counts per layer, the 9 primary and 7 foreign keys, orphan rows, indexes, the JSON-versus-star equivalence and shows the last audit rows. PostgreSQL is also reachable from the host on port 5433.
 
+### Upgrading an existing database
+
+If the database was built with an older version of the models, rebuild the incremental models once:
 ```bash
-docker compose build
-docker compose up -d
+docker compose exec airflow /opt/dbt-venv/bin/dbt run --full-refresh --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
 ```
-
-Open Airflow:
-
-```text
-http://localhost:8080
-```
-
-Trigger the `agent_memory_pipeline` DAG to execute the complete workflow.
 
 ### Run dbt manually
 
 ```bash
-docker compose exec airflow /opt/dbt-venv/bin/dbt run --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
-```
-
-Run data quality tests:
-
-```bash
+docker compose exec airflow /opt/dbt-venv/bin/dbt run  --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
+docker compose exec airflow /opt/dbt-venv/bin/dbt run-operation create_gold_constraints --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
 docker compose exec airflow /opt/dbt-venv/bin/dbt test --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
 ```
 
-## 10. Team Contributions
+## 10. Repository layout
 
-| Team member | Contribution |
-|---|---:|
-| Muhammad Zain | 40% |
-| Hashim Ali | 40% |
-| Karl Ingmar Adamson | 20% |
+| Path | Content |
+|---|---|
+| `airflow/` | Dockerfile and the DAG |
+| `dbt/` | dbt project: models (staging, silver, gold), macros, singular tests |
+| `scripts/` | Data generation, ingestion, audit helper, Jira sample tool |
+| `sql/` | Analytical queries, JSON-versus-relational comparison, verification script |
+| `db/init/` | Schemas and raw tables created on the first start |
+| `sample_data/` | Small committed Jira sample |
+| `docs/` | Architecture, synthetic data, semi-structured Jira, diagrams, screenshots, saved query results |
 
-## 11. AI Assistance Disclosure
+## 11. Team contributions
 
-AI tools were used to support development, troubleshooting, SQL writing, documentation and understanding of data engineering concepts. The team reviewed and tested the implemented pipeline.
+| Team member | Role | Contribution |
+|---|---|---:|
+| Muhammad Zain | First version of the pipeline: PostgreSQL setup, Airflow DAG, ingestion scripts, dbt models | 50% |
+| Hashim Ali | Clean-environment verification and fixes, validation and audit logging, versioned and incremental loads, additional dbt tests, Jira star schema and JSON comparison (bonus), documentation, report | 50% |
+| Karl Ingmar Adamson | Did not take part in Part 2 | 0% |
 
-## 12. Project Limitations
+The same statement is in `Report.pdf`.
 
-The Agent interaction dataset is synthetic. Token consumption, retrieval latency and memory retrieval results are generated experimental values. They should not be interpreted as measurements from a real production AI Agent system.
+## 12. AI assistance disclosure
+
+Claude (Anthropic) and GitHub Copilot were used for debugging, code review and drafting documentation. All changes were run and tested by the team. Links to the chats are listed in `Report.pdf`, section 10.
+
+## 13. Limitations
+
+* The agent data is synthetic; the results do not describe a real agent.
+* Airflow runs standalone with the SequentialExecutor and SQLite metadata inside the container, so DAG run history is lost when the container is recreated (the data in PostgreSQL is kept in a volume). A production setup would use PostgreSQL for the metadata and a Celery or Local executor.
+* The two star schemas are not joined: the `issue_id` of the synthetic agent data is random and does not point to real Jira issues.
+* The JSON-versus-relational timings come from one machine and are not a general benchmark.
