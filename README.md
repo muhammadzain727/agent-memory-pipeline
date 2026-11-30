@@ -1,7 +1,7 @@
 # Data Engineering for Long Term AI Agent Memory Management
 
 Project 2 (implemented data warehouse and ETL pipeline), Data Engineering, University of Tartu, fall 2026.
-Report: [`Report.pdf`](Report.pdf) (5 pages).
+Report: [`Report.pdf`](Report.pdf) (4 pages; the assignment limit is 5).
 
 ## 1. Project overview
 
@@ -77,7 +77,9 @@ The Airflow logical date (`ds`) is passed to the loaders as the run date.
 * 55 tests: unique/not-null on every key, accepted values, relationships fact to dimension, tests on the Bronze sources, and 10 singular tests in `dbt/tests` (4 business rules, 2 row-count floors, 2 bronze-silver-gold reconciliations, 1 value-range test, 1 date-conversion check).
 * `dbt docs generate` and `dbt docs serve` give the interactive lineage graph.
 
-Result of the test task of a clean run:
+![dbt model build](docs/screenshots/dbt_models_13_passed.png)
+
+The current sample-backed run passed all 55 tests. The Airflow task log screenshot shows both the seven green tasks and the final dbt test summary:
 
 ![dbt tests](docs/screenshots/dbt_tests_55_passed.png)
 
@@ -93,7 +95,7 @@ All queries are in `sql/analytical_queries.sql`. Queries 1 to 5 are the Project 
 | 5 | Average retrieved memories per interaction | 0.00 | 4.99 | 6.03 |
 
 Q4, interactions per project: Project 200 = 1,709, Project 100 = 1,650, Project 300 = 1,641 (total 5,000).
-Q6, monthly trend (January and February 2026): average input tokens per strategy stay stable over time, for example 7,237.62 / 2,572.32 / 1,205.35 in January against 7,366.09 / 2,570.69 / 1,208.15 in February.
+Q6, monthly trend (January and February 2026): average input tokens per strategy stay stable over time: 7,250.24 / 2,572.25 / 1,206.07 in January against 7,348.11 / 2,570.79 / 1,207.11 in February.
 Q7, Jira issues per project and status: see `docs/query_results.txt`.
 
 Screenshots of the five Project 1 queries: `docs/screenshots/query_01_context_reduction.png` to `query_05_retrieved_memories.png`.
@@ -161,6 +163,7 @@ PostgreSQL must be `healthy`. On the first start `db/init/01_init.sql` creates t
    ```
    On Windows PowerShell (no `<` redirect): `Get-Content sql\verify_pipeline.sql | docker compose exec -T postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'`
    `sql/verify_pipeline.sql` checks row counts per layer, the 9 primary and 7 foreign keys, orphan rows, indexes, the JSON-versus-star equivalence and shows the last audit rows. PostgreSQL is also reachable from the host on port 5433.
+   The captured 25-issue sample-run verification is in `docs/sample_pipeline_verification.txt`; analytical query output is in `docs/query_results.txt`.
 
 ### Upgrading an existing database
 
@@ -201,7 +204,7 @@ The same statement is in `Report.pdf`.
 
 ## 12. AI assistance disclosure
 
-Claude (Anthropic) and GitHub Copilot were used for debugging, code review and drafting documentation. All changes were run and tested by the team. Links to the chats are listed in `Report.pdf`, section 10.
+Claude (Anthropic) and GitHub Copilot were used for debugging, code review and drafting documentation. The report discloses this use; it does not currently include chat URLs. Add genuine links if the course requires them.
 
 ## 13. Limitations
 
