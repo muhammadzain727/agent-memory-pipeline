@@ -1,0 +1,50 @@
+      strategy_name       | avg_context_reduction_pct
+--------------------------+---------------------------
+ retrieval_compression    |                     83.80
+ recent_context_retrieval |                     60.02
+ complete_history         |                      0.00
+(3 rows)
+
+      strategy_name       | avg_input_tokens
+--------------------------+------------------
+ retrieval_compression    |          1206.49
+ recent_context_retrieval |          2571.66
+ complete_history         |          7289.87
+(3 rows)
+
+      strategy_name       | avg_retrieval_latency_ms
+--------------------------+--------------------------
+ complete_history         |                     0.00
+ recent_context_retrieval |                    60.35
+ retrieval_compression    |                   108.54
+(3 rows)
+
+ project_name | total_interactions
+--------------+--------------------
+ Project 200  |               1709
+ Project 100  |               1650
+ Project 300  |               1641
+(3 rows)
+
+      strategy_name       | avg_retrieved_memories
+--------------------------+------------------------
+ retrieval_compression    |                   6.03
+ recent_context_retrieval |                   4.99
+ complete_history         |                   0.00
+(3 rows)
+
+ year | month | month_name |      strategy_name       | interactions | avg_input_tokens
+------+-------+------------+--------------------------+--------------+------------------
+ 2026 |     1 | January    | complete_history         |          992 |          7250.24
+ 2026 |     1 | January    | recent_context_retrieval |          992 |          2572.25
+ 2026 |     1 | January    | retrieval_compression    |          991 |          1206.07
+ 2026 |     2 | February   | complete_history         |          675 |          7348.11
+ 2026 |     2 | February   | recent_context_retrieval |          675 |          2570.79
+ 2026 |     2 | February   | retrieval_compression    |          675 |          1207.11
+(6 rows)
+
+ project_key | project_name |  status  | issues
+-------------+--------------+----------+--------
+ ZOOKEEPER   | ZooKeeper    | Open     |     22
+ ZOOKEEPER   | ZooKeeper    | Resolved |      3
+(2 rows)

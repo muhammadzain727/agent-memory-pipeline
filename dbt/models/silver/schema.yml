@@ -1,0 +1,83 @@
+version: 2
+
+models:
+  - name: silver_agent_interactions
+    description: "Cleaned Agent interactions: no negative token counts or latencies. Incremental model (unique key interaction_id)."
+    columns:
+      - name: interaction_id
+        description: "Unique interaction identifier."
+        tests:
+          - unique
+          - not_null
+      - name: memory_strategy
+        description: "Memory strategy used for the interaction."
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                - complete_history
+                - recent_context_retrieval
+                - retrieval_compression
+      - name: interaction_time
+        description: "Timestamp of the interaction."
+        tests:
+          - not_null
+      - name: user_id
+        description: "Synthetic user identifier."
+      - name: project_id
+        description: "Agent project identifier (100, 200 or 300)."
+      - name: issue_id
+        description: "Synthetic issue number."
+      - name: user_question
+        description: "Question asked by the user."
+      - name: agent_response
+        description: "Answer of the agent."
+      - name: full_history_tokens
+        description: "Tokens of the complete history."
+      - name: selected_context_tokens
+        description: "Tokens of the selected context."
+      - name: input_tokens
+        description: "Total input tokens."
+      - name: retrieved_memory_count
+        description: "Memories retrieved."
+      - name: retrieval_latency_ms
+        description: "Retrieval time in milliseconds."
+      - name: response_latency_ms
+        description: "Response time in milliseconds."
+      - name: ingested_at
+        description: "Load time in bronze, the watermark of the incremental model."
+
+  - name: silver_jira_issues
+    description: "Cleaned Jira issues that have an id, a key and a project. Dates are real DATE columns. Incremental model (unique key issue_id)."
+    columns:
+      - name: issue_id
+        description: "Jira issue identifier."
+        tests:
+          - unique
+          - not_null
+      - name: issue_key
+        description: "Human readable Jira key."
+        tests:
+          - not_null
+      - name: project_key
+        description: "Jira project key."
+        tests:
+          - not_null
+      - name: project_name
+        description: "Jira project name."
+      - name: issue_type
+        description: "Issue type name, for example Bug."
+      - name: status
+        description: "Issue status name."
+      - name: priority
+        description: "Issue priority name."
+      - name: created_date
+        description: "Creation date (DATE, NULL if the source text is not a date)."
+      - name: updated_date
+        description: "Last update date (DATE, NULL if the source text is not a date)."
+      - name: summary
+        description: "Issue summary text."
+      - name: description
+        description: "Issue description text."
+      - name: ingested_at
+        description: "Load time in bronze, the watermark of the incremental model."
