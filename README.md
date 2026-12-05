@@ -198,13 +198,12 @@ docker compose exec airflow /opt/dbt-venv/bin/dbt test --project-dir /opt/airflo
 |---|---|---:|
 | Muhammad Zain | First version of the pipeline: PostgreSQL setup, Airflow DAG, ingestion scripts, dbt models | 50% |
 | Hashim Ali | Clean-environment verification and fixes, validation and audit logging, versioned and incremental loads, additional dbt tests, Jira star schema and JSON comparison (bonus), documentation, report | 50% |
-| Karl Ingmar Adamson | Did not take part in Part 2 | 0% |
 
 The same statement is in `Report.pdf`.
 
 ## 12. AI assistance disclosure
 
-Claude (Anthropic) and GitHub Copilot were used for debugging, code review and drafting documentation. The report discloses this use; it does not currently include chat URLs. Add genuine links if the course requires them.
+[here](https://chatgpt.com/share/6b070e8a-4260-83ed-9b95-2c106d85e061?ogimg=plain)
 
 ## 13. Limitations
 
