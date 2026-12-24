@@ -16,7 +16,8 @@ The pipeline compares three memory strategies for AI agents: `complete_history`,
 | PostgreSQL | 16 | `docker-compose.yml` |
 | Apache Airflow (standalone, SequentialExecutor) | 2.10.5, Python 3.11 | `airflow/Dockerfile` |
 | dbt-postgres | 1.9.0 (in `/opt/dbt-venv`) | `airflow/Dockerfile` |
-| pandas, psycopg2-binary | 2.2.3, 2.9.10 | `airflow/Dockerfile` |
+| pandas, psycopg2-binary | 2.2.3, 2.9.10 | `airflow/Dockerfile`, `dashboard/requirements.txt` |
+| Streamlit dashboard | 1.42.2, Python 3.11 | `dashboard/requirements.txt` |
 | Docker Compose | v2 | host machine |
 
 ## 3. Data sources
@@ -180,14 +181,53 @@ docker compose exec airflow /opt/dbt-venv/bin/dbt run-operation create_gold_cons
 docker compose exec airflow /opt/dbt-venv/bin/dbt test --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
 ```
 
+### Run the dashboard
+
+The Streamlit dashboard reads directly from the Agent Gold star schema. It compares
+average context reduction and retrieval latency by memory strategy. The project
+filter affects both charts and their result tables. These Agent measurements are
+synthetic; they do not represent a production agent.
+
+After the Airflow pipeline has completed successfully, build and start the dashboard:
+
+```bash
+docker compose up -d --build dashboard
+```
+
+Open http://localhost:8501. The dashboard container reads the PostgreSQL connection
+settings from `.env` and connects to the `postgres` Compose service. To rebuild it
+after changing its code or dependencies, run the same command again.
+The dashboard does not cache query results; reload the page after refreshing the
+Gold layer. Record the Agent `file_version` and pipeline run used for the results
+submitted with Project 3.
+
+To check the dashboard values against direct Gold-layer queries, select **All
+projects** and then **Project 100** in the dashboard, and run:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB' < sql/dashboard_validation.sql
+```
+
+On Windows PowerShell:
+
+```powershell
+Get-Content sql\dashboard_validation.sql | docker compose exec -T postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'
+```
+
+The first query is the all-project result; the second is the filtered result for
+Project 100. Compare both metrics and interaction counts by strategy with the
+corresponding dashboard tables. To validate another project, change `100` in the
+second query to that project's key.
+
 ## 10. Repository layout
 
 | Path | Content |
 |---|---|
 | `airflow/` | Dockerfile and the DAG |
+| `dashboard/` | Streamlit application, dependencies and Dockerfile |
 | `dbt/` | dbt project: models (staging, silver, gold), macros, singular tests |
 | `scripts/` | Data generation, ingestion, audit helper, Jira sample tool |
-| `sql/` | Analytical queries, JSON-versus-relational comparison, verification script |
+| `sql/` | Analytical queries, dashboard validation, JSON-versus-relational comparison, verification script |
 | `db/init/` | Schemas and raw tables created on the first start |
 | `sample_data/` | Small committed Jira sample |
 | `docs/` | Architecture, synthetic data, semi-structured Jira, diagrams, screenshots, saved query results |
