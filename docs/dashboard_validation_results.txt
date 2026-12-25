@@ -1,0 +1,22 @@
+Project 3 dashboard validation
+Agent file: data/agent/agent_conversations_v1.json (file_version=v1, seed=42)
+Agent SHA-256: 088D06B65FAF209B295D3CDCC98773CC9FA541612348A2681803FA238ED45895
+Jira input: committed 25-issue sample
+Successful Airflow run: manual__project3_submission_v1_sample_20261224T2355
+Execution date: 2026-12-24T23:53:23Z; all seven DAG tasks succeeded
+Query source: sql/dashboard_validation.sql
+
+      strategy_name       | interaction_count | avg_context_reduction_pct | avg_retrieval_latency_ms 
+--------------------------+-------------------+---------------------------+--------------------------
+ complete_history         |              1667 |                         0 |                        0
+ recent_context_retrieval |              1667 |                     60.02 |                    60.35
+ retrieval_compression    |              1666 |                      83.8 |                   108.54
+(3 rows)
+
+      strategy_name       | interaction_count | avg_context_reduction_pct | avg_retrieval_latency_ms 
+--------------------------+-------------------+---------------------------+--------------------------
+ complete_history         |               547 |                         0 |                        0
+ recent_context_retrieval |               563 |                     60.41 |                    59.72
+ retrieval_compression    |               540 |                     83.69 |                   109.61
+(3 rows)
+

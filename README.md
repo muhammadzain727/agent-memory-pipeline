@@ -1,7 +1,6 @@
 # Data Engineering for Long Term AI Agent Memory Management
 
-Project 2 (implemented data warehouse and ETL pipeline), Data Engineering, University of Tartu, fall 2026.
-Report: [`Report.pdf`](Report.pdf) (4 pages; the assignment limit is 5).
+Projects 1-3, Data Engineering, University of Tartu, fall 2026. Project 2 implementation report: [`P2_Group11.pdf`](P2_Group11.pdf) (4 pages). Project 3 deliverables: [`Retrospective.pdf`](Retrospective.pdf) (complete) and Poster.pdf (still to create).
 
 ## 1. Project overview
 
@@ -100,6 +99,37 @@ Q6, monthly trend (January and February 2026): average input tokens per strategy
 Q7, Jira issues per project and status: see `docs/query_results.txt`.
 
 Screenshots of the five Project 1 queries: `docs/screenshots/query_01_context_reduction.png` to `query_05_retrieved_memories.png`.
+
+### Project 3 dashboard: selected questions and validated results
+
+The dashboard answers two questions for stakeholders choosing an agent memory strategy:
+
+1. How much does each strategy reduce the selected context compared with full history?
+2. What is the average retrieval latency for each strategy?
+
+Both metrics are computed at one row per `gold.fact_agent_interaction`, joined to `gold.dim_project` and `gold.dim_memory_strategy`. Context reduction is the arithmetic mean of `context_reduction_pct`, in percent; latency is the arithmetic mean of `retrieval_latency_ms`, in milliseconds. Both are rounded to two decimal places. The Project filter applies to both charts and the metric table. `complete_history` has zero retrieval latency because it does not perform retrieval; this is not a like-for-like latency advantage.
+
+The reproducible Project 3 run used the deterministic Agent `v1` generator (seed 42), producing 5,000 interactions in `data/agent/agent_conversations_v1.json` (SHA-256 `088D06B65FAF209B295D3CDCC98773CC9FA541612348A2681803FA238ED45895`), plus the committed 25-issue Jira sample. The selected successful Airflow run is `manual__project3_submission_v1_sample_20261224T2355` (execution date `2026-12-24T23:53:23Z`); all seven DAG tasks succeeded. Its audit entries record 5,000 Agent rows and 25 Jira rows processed, with 0 inserted and all rows updated. The generator and run configuration are in `scripts/generate_synthetic_data.py` and `airflow/dags/agent_memory_pipeline.py`. This run used source commit `d199a375673f33ffd78c66cd3567ef809b96d2b3`; the final submission tag/commit will be added after the remaining deliverables and clean-clone check.
+
+The all-project SQL check returned:
+
+| Memory strategy | Interactions | Average context reduction (%) | Average retrieval latency (ms) |
+|---|---:|---:|---:|
+| `complete_history` | 1,667 | 0.00 | 0.00 |
+| `recent_context_retrieval` | 1,667 | 60.02 | 60.35 |
+| `retrieval_compression` | 1,666 | 83.80 | 108.54 |
+
+For Project 100, the filter returned 1,650 interactions in total: 547 `complete_history`, 563 `recent_context_retrieval`, and 540 `retrieval_compression`. Their average context reductions were 0.00%, 60.41%, and 83.69%; average latencies were 0.00, 59.72, and 109.61 ms, respectively. The Streamlit interaction count changed to 1,650 when Project 100 was selected, matching the sum from `sql/dashboard_validation.sql`. The direct query output is saved in `docs/dashboard_validation_results.txt`.
+
+The 60.02% all-project result is for the corrected `v1` generator. The 58.90% figure documented in `docs/synthetic_data.md` describes the earlier, invalid version and is not used as a final result. All Agent measurements are synthetic and do not establish real-world answer quality, token savings, or latency.
+
+A clean local clone configured from `.env.example` and the committed Jira sample also started all three services, passed a fresh seven-task DAG run, and returned the same results from `sql/dashboard_validation.sql`. The Streamlit health endpoint returned HTTP 200, and selecting Project 100 displayed 1,650 interactions.
+
+Project 100 chart captures from the running dashboard:
+
+![Context reduction chart for the Project 100 selection](docs/screenshots/project3_context_reduction_project100.png)
+
+![Retrieval latency chart for the Project 100 selection](docs/screenshots/project3_retrieval_latency_project100.png)
 
 ## 8. Bonus: semi-structured Jira data (JSON)
 
@@ -232,20 +262,27 @@ second query to that project's key.
 | `sample_data/` | Small committed Jira sample |
 | `docs/` | Architecture, synthetic data, semi-structured Jira, diagrams, screenshots, saved query results |
 
-## 11. Team contributions
+## 11. Project 2 team contributions
 
 | Team member | Role | Contribution |
 |---|---|---:|
 | Muhammad Zain | First version of the pipeline: PostgreSQL setup, Airflow DAG, ingestion scripts, dbt models | 50% |
 | Hashim Ali | Clean-environment verification and fixes, validation and audit logging, versioned and incremental loads, additional dbt tests, Jira star schema and JSON comparison (bonus), documentation, report | 50% |
 
-The same statement is in `Report.pdf`.
+The same statement is in `P2_Group11.pdf`.
 
-## 12. AI assistance disclosure
+## 12. Project 3 team contributions
 
-[here](https://chatgpt.com/share/6b070e8a-4260-83ed-9b95-2c106d85e061?ogimg=plain)
+| Team member | Role | Contribution |
+|---|---|---:|
+| Hashim Ali | Shared responsibility for Project 3 analysis, validation, documentation and presentation deliverables | 50% |
+| Muhammad Zain | Shared responsibility for Project 3 analysis, validation, documentation and presentation deliverables | 50% |
 
-## 13. Limitations
+## 13. AI assistance disclosure
+
+The team used [ChatGPT](https://chatgpt.com/share/6b070e8a-4260-83ed-9b95-2c106d85e061?ogimg=plain) and GitHub Copilot in VS Code for project discussion, task breakdown, repository inspection, and drafting documentation. Copilot assistance was also used during the Project 3 snapshot/run verification and README update. The team checked the source configuration (Agent `v1`, seed 42), ran the selected Airflow pipeline and its seven tasks, executed `sql/dashboard_validation.sql`, and changed the live dashboard filter to Project 100 to compare its 1,650 interaction total with the query result. The earlier 58.90% value was rejected as a pre-fix result; 60.02% is the all-project figure returned by the verified `v1` run. The data remains synthetic, so no result establishes real-agent performance or answer quality.
+
+## 14. Limitations
 
 * The agent data is synthetic; the results do not describe a real agent.
 * Airflow runs standalone with the SequentialExecutor and SQLite metadata inside the container, so DAG run history is lost when the container is recreated (the data in PostgreSQL is kept in a volume). A production setup would use PostgreSQL for the metadata and a Celery or Local executor.

@@ -176,7 +176,7 @@ The project contains 55 dbt tests: unique and not null checks on every key, acce
 
 ## 8. Database Design and Technology Selection
 
-PostgreSQL 16 was selected as the database engine because it provides relational data storage, SQL querying, JSONB support, primary and foreign key constraints, and compatibility with Airflow and dbt. The full justification (data volume, query patterns, update patterns, deployment, and a comparison with DuckDB and ClickHouse) is in Report.pdf, section 2.
+PostgreSQL 16 was selected as the database engine because it provides relational data storage, SQL querying, JSONB support, primary and foreign key constraints, and compatibility with Airflow and dbt. The full justification (data volume, query patterns, update patterns, deployment, and a comparison with DuckDB and ClickHouse) is in P2_Group11.pdf, section 2.
 
 The database separates data into four schemas:
 
