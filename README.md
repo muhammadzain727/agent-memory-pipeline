@@ -1,7 +1,6 @@
-# Data Engineering for Long Term AI Agent Memory Management
+﻿# Data Engineering for Long Term AI Agent Memory Management
 
-Project 2 (implemented data warehouse and ETL pipeline), Data Engineering, University of Tartu, fall 2026.
-Report: [`Report.pdf`](Report.pdf) (4 pages; the assignment limit is 5).
+Projects 1-3, Data Engineering, University of Tartu, fall 2026. Project 2 implementation report: [`P2_Group11.pdf`](P2_Group11.pdf). Project 3 deliverables: the dashboard (`dashboard/`), [`Retrospective.pdf`](Retrospective.pdf) and [`Poster.pdf`](Poster.pdf). Final submitted commit and Git tag: to be recorded after the final version is committed and tagged.
 
 ## 1. Project overview
 
@@ -16,7 +15,8 @@ The pipeline compares three memory strategies for AI agents: `complete_history`,
 | PostgreSQL | 16 | `docker-compose.yml` |
 | Apache Airflow (standalone, SequentialExecutor) | 2.10.5, Python 3.11 | `airflow/Dockerfile` |
 | dbt-postgres | 1.9.0 (in `/opt/dbt-venv`) | `airflow/Dockerfile` |
-| pandas, psycopg2-binary | 2.2.3, 2.9.10 | `airflow/Dockerfile` |
+| pandas, psycopg2-binary | 2.2.3, 2.9.10 | `airflow/Dockerfile`, `dashboard/requirements.txt` |
+| Streamlit dashboard | 1.42.2, Python 3.11 | `dashboard/requirements.txt` |
 | Docker Compose | v2 | host machine |
 
 ## 3. Data sources
@@ -79,7 +79,7 @@ The Airflow logical date (`ds`) is passed to the loaders as the run date.
 
 ![dbt model build](docs/screenshots/dbt_models_13_passed.png)
 
-The current sample-backed run passed all 55 tests. The Airflow task log screenshot shows both the seven green tasks and the final dbt test summary:
+The sample-backed run passed all 55 tests. The Airflow task log screenshot shows both the seven green tasks and the final dbt test summary:
 
 ![dbt tests](docs/screenshots/dbt_tests_55_passed.png)
 
@@ -99,6 +99,33 @@ Q6, monthly trend (January and February 2026): average input tokens per strategy
 Q7, Jira issues per project and status: see `docs/query_results.txt`.
 
 Screenshots of the five Project 1 queries: `docs/screenshots/query_01_context_reduction.png` to `query_05_retrieved_memories.png`.
+
+### Project 3 dashboard: selected questions and validated results
+
+The dashboard answers two questions for stakeholders choosing an agent memory strategy:
+
+1. How much does each strategy reduce the selected context compared with full history?
+2. What is the average retrieval latency for each strategy?
+
+Both metrics are computed at one row per `gold.fact_agent_interaction`, joined to `gold.dim_project` and `gold.dim_memory_strategy`. Context reduction is the arithmetic mean of `context_reduction_pct`, in percent; latency is the arithmetic mean of `retrieval_latency_ms`, in milliseconds. Both are rounded to two decimal places. The Project filter applies to both charts and the metric table. `complete_history` has zero retrieval latency because it does not perform retrieval; this is not a like-for-like latency advantage.
+
+The submitted results use the deterministic Agent `v1` generator (seed 42), 5,000 interactions (file SHA-256 `088D06B65FAF209B295D3CDCC98773CC9FA541612348A2681803FA238ED45895`), and the committed 25-issue Jira sample. A team run in Docker (`manual__project3_submission_v1_sample_20261224T2355`) passed all seven tasks. After the final changes the DAG was run again on 25 December 2026 (`airflow dags test`, Airflow 2.10.5 and PostgreSQL 16 without Docker): all seven tasks and all 55 dbt tests passed with the same figures.
+
+The all-project SQL check returned:
+
+| Memory strategy | Interactions | Average context reduction (%) | Average retrieval latency (ms) |
+|---|---:|---:|---:|
+| `complete_history` | 1,667 | 0.00 | 0.00 |
+| `recent_context_retrieval` | 1,667 | 60.02 | 60.35 |
+| `retrieval_compression` | 1,666 | 83.80 | 108.54 |
+
+For Project 100, the filter returned 1,650 interactions in total: 547 `complete_history`, 563 `recent_context_retrieval`, and 540 `retrieval_compression`. Their average context reductions were 0.00%, 60.41%, and 83.69%; average latencies were 0.00, 59.72, and 109.61 ms, respectively. The Streamlit interaction count changed to 1,650 when Project 100 was selected, matching the sum from `sql/dashboard_validation.sql`. The direct query output is saved in `docs/dashboard_validation_results.txt`.
+
+The 60.02% all-project result is for the corrected `v1` generator. The 58.90% figure documented in `docs/synthetic_data.md` describes the earlier, invalid version and is not used as a final result. All Agent measurements are synthetic and do not establish real-world answer quality, token savings, or latency.
+
+![Dashboard, all projects](docs/screenshots/dashboard_all_projects.png)
+
+![Dashboard filtered to Project 100](docs/screenshots/dashboard_project100.png)
 
 ## 8. Bonus: semi-structured Jira data (JSON)
 
@@ -180,32 +207,99 @@ docker compose exec airflow /opt/dbt-venv/bin/dbt run-operation create_gold_cons
 docker compose exec airflow /opt/dbt-venv/bin/dbt test --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
 ```
 
+### Run the dashboard
+
+The Streamlit dashboard reads directly from the Agent Gold star schema. It compares
+average context reduction and retrieval latency by memory strategy. The project
+filter affects both charts and their result tables. These Agent measurements are
+synthetic; they do not represent a production agent.
+
+After the Airflow pipeline has completed successfully, build and start the dashboard:
+
+```bash
+docker compose up -d --build dashboard
+```
+
+Open http://localhost:8501. The dashboard container reads the PostgreSQL connection
+settings from `.env` and connects to the `postgres` Compose service. To rebuild it
+after changing its code or dependencies, run the same command again.
+**Refresh:** trigger the DAG again (this refreshes the Gold layer), then reload the dashboard page; it does not cache query results. The submitted results use `file_version` `v1`.
+
+**Automated check:** the script runs the dashboard headless, selects every filter option and compares the displayed count and table with values recalculated from Silver. Saved output: `docs/dashboard_check_output.txt`.
+
+```bash
+docker compose up -d --build dashboard
+docker compose exec dashboard python /app/check_dashboard.py
+```
+
+To check the dashboard values against direct Gold-layer queries, select **All
+projects** and then **Project 100** in the dashboard, and run:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB' < sql/dashboard_validation.sql
+```
+
+On Windows PowerShell:
+
+```powershell
+Get-Content sql\dashboard_validation.sql | docker compose exec -T postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'
+```
+
+The first query is the all-project result; the second is the filtered result for
+Project 100. Compare both metrics and interaction counts by strategy with the
+corresponding dashboard tables. To validate another project, change `100` in the
+second query to that project's key.
+
+### Rebuild the poster and retrospective
+
+The poster reads Gold and saves the values it shows in `poster/results.json`. The host needs Python 3.11 or newer; the official University of Tartu logo goes in `poster/ut_logo.svg` or `.png`.
+
+```bash
+python -m pip install playwright qrcode==8.0
+python -m playwright install chromium
+python poster/build_poster.py --offline
+python report/build_retrospective.py
+```
+
+Offline mode reuses the saved, validated values and does not need a PostgreSQL driver. To query Gold instead, install `psycopg2-binary==2.9.10` from `poster/requirements.txt`, use a Python version with a compatible wheel (or configure the PostgreSQL client build tools), and set `POSTGRES_PASSWORD`; the database is expected at `localhost:5433`.
+
+**Poster status:** The supplied University of Tartu logo is stored unchanged at `poster/ut_logo.png`. `Poster.pdf` was rebuilt in A0 portrait format from the saved validated `poster/results.json`. On 27 December 2026, Docker Compose built and started all services, the Agent DAG completed all seven tasks, and `scripts/check_dashboard.py` returned four `PASS` lines; see `docs/dashboard_check_output.txt` and `docs/dashboard_validation_results.txt`.
+
 ## 10. Repository layout
 
 | Path | Content |
 |---|---|
 | `airflow/` | Dockerfile and the DAG |
+| `dashboard/` | Streamlit application, dependencies and Dockerfile |
+| `poster/`, `report/` | Sources and build scripts of `Poster.pdf` and `Retrospective.pdf` |
 | `dbt/` | dbt project: models (staging, silver, gold), macros, singular tests |
-| `scripts/` | Data generation, ingestion, audit helper, Jira sample tool |
-| `sql/` | Analytical queries, JSON-versus-relational comparison, verification script |
+| `scripts/` | Data generation, ingestion, audit helper, Jira sample tool, dashboard check |
+| `sql/` | Analytical queries, dashboard validation, JSON-versus-relational comparison, verification script |
 | `db/init/` | Schemas and raw tables created on the first start |
 | `sample_data/` | Small committed Jira sample |
 | `docs/` | Architecture, synthetic data, semi-structured Jira, diagrams, screenshots, saved query results |
 
-## 11. Team contributions
+## 11. Project 2 team contributions
 
 | Team member | Role | Contribution |
 |---|---|---:|
 | Muhammad Zain | First version of the pipeline: PostgreSQL setup, Airflow DAG, ingestion scripts, dbt models | 50% |
 | Hashim Ali | Clean-environment verification and fixes, validation and audit logging, versioned and incremental loads, additional dbt tests, Jira star schema and JSON comparison (bonus), documentation, report | 50% |
 
-The same statement is in `Report.pdf`.
+The same statement is in `P2_Group11.pdf`.
 
-## 12. AI assistance disclosure
+## 12. Project 3 team contributions
 
-[here](https://chatgpt.com/share/6b070e8a-4260-83ed-9b95-2c106d85e061?ogimg=plain)
+| Team member | Role | Contribution |
+|---|---|---:|
+| Hashim Ali | Shared responsibility for Project 3 analysis, validation, documentation and presentation deliverables | 50% |
+| Muhammad Zain | Shared responsibility for Project 3 analysis, validation, documentation and presentation deliverables | 50% |
 
-## 13. Limitations
+## 13. AI assistance disclosure
+
+The team used [ChatGPT](https://chatgpt.com/share/6b070e8a-4260-83ed-9b95-2c106d85e061?ogimg=plain) and GitHub Copilot in VS Code for project discussion, task breakdown, repository inspection, and drafting documentation. Copilot assistance was also used during the Project 3 snapshot/run verification and README update. The team checked the source configuration (Agent `v1`, seed 42), ran the selected Airflow pipeline and its seven tasks, executed `sql/dashboard_validation.sql`, and changed the live dashboard filter to Project 100 to compare its 1,650 interaction total with the query result. The earlier 58.90% value was rejected as a pre-fix result; 60.02% is the all-project figure returned by the verified `v1` run. Claude (Anthropic) was used on 25 December 2026 to review the repository, fix the time-zone handling of `date_key`, add the dashboard check and labels, and draft the poster, retrospective and README changes. The data remains synthetic, so no result establishes real-agent performance or answer quality.
+
+## 14. Limitations
 
 * The agent data is synthetic; the results do not describe a real agent.
 * Airflow runs standalone with the SequentialExecutor and SQLite metadata inside the container, so DAG run history is lost when the container is recreated (the data in PostgreSQL is kept in a volume). A production setup would use PostgreSQL for the metadata and a Celery or Local executor.

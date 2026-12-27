@@ -17,7 +17,7 @@
 SELECT
     a.interaction_id,
 
-    CAST(a.interaction_time AS DATE) AS date_key,
+    CAST(a.interaction_time AT TIME ZONE 'UTC' AS DATE) AS date_key,
 
     a.project_id AS project_key,
 
@@ -52,7 +52,7 @@ SELECT
 FROM {{ ref('silver_agent_interactions') }} a
 
 INNER JOIN {{ ref('dim_date') }} d
-    ON CAST(a.interaction_time AS DATE) = d.date_key
+    ON CAST(a.interaction_time AT TIME ZONE 'UTC' AS DATE) = d.date_key
 
 INNER JOIN {{ ref('dim_project') }} p
     ON a.project_id = p.project_key

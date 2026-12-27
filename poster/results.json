@@ -1,0 +1,86 @@
+[
+  {
+    "project": "All projects",
+    "strategy": "complete_history",
+    "interactions": 1667,
+    "reduction_pct": 0.0,
+    "latency_ms": 0.0
+  },
+  {
+    "project": "All projects",
+    "strategy": "recent_context_retrieval",
+    "interactions": 1667,
+    "reduction_pct": 60.02,
+    "latency_ms": 60.35
+  },
+  {
+    "project": "All projects",
+    "strategy": "retrieval_compression",
+    "interactions": 1666,
+    "reduction_pct": 83.8,
+    "latency_ms": 108.54
+  },
+  {
+    "project": "Project 100",
+    "strategy": "complete_history",
+    "interactions": 547,
+    "reduction_pct": 0.0,
+    "latency_ms": 0.0
+  },
+  {
+    "project": "Project 100",
+    "strategy": "recent_context_retrieval",
+    "interactions": 563,
+    "reduction_pct": 60.41,
+    "latency_ms": 59.72
+  },
+  {
+    "project": "Project 100",
+    "strategy": "retrieval_compression",
+    "interactions": 540,
+    "reduction_pct": 83.69,
+    "latency_ms": 109.61
+  },
+  {
+    "project": "Project 200",
+    "strategy": "complete_history",
+    "interactions": 552,
+    "reduction_pct": 0.0,
+    "latency_ms": 0.0
+  },
+  {
+    "project": "Project 200",
+    "strategy": "recent_context_retrieval",
+    "interactions": 568,
+    "reduction_pct": 59.77,
+    "latency_ms": 60.14
+  },
+  {
+    "project": "Project 200",
+    "strategy": "retrieval_compression",
+    "interactions": 589,
+    "reduction_pct": 84.37,
+    "latency_ms": 109.2
+  },
+  {
+    "project": "Project 300",
+    "strategy": "complete_history",
+    "interactions": 568,
+    "reduction_pct": 0.0,
+    "latency_ms": 0.0
+  },
+  {
+    "project": "Project 300",
+    "strategy": "recent_context_retrieval",
+    "interactions": 536,
+    "reduction_pct": 59.88,
+    "latency_ms": 61.24
+  },
+  {
+    "project": "Project 300",
+    "strategy": "retrieval_compression",
+    "interactions": 537,
+    "reduction_pct": 83.27,
+    "latency_ms": 106.75
+  }
+]
