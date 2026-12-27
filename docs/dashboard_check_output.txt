@@ -1,0 +1,20 @@
+Project 3 dashboard check (scripts/check_dashboard.py), 27 December 2026
+Agent file_version v1, seed 42, 25-issue Jira sample; after successful Docker Compose build
+and 7-task Airflow run manual__2026-12-27T20:03:21+00:00 (Airflow 2.10.5, PostgreSQL 16).
+
+PASS  All projects: 5,000 interactions
+      complete_history            1667    0.00 %     0.00 ms
+      recent_context_retrieval    1667   60.02 %    60.35 ms
+      retrieval_compression       1666   83.80 %   108.54 ms
+PASS  Project 100: 1,650 interactions
+      complete_history             547    0.00 %     0.00 ms
+      recent_context_retrieval     563   60.41 %    59.72 ms
+      retrieval_compression        540   83.69 %   109.61 ms
+PASS  Project 200: 1,709 interactions
+      complete_history             552    0.00 %     0.00 ms
+      recent_context_retrieval     568   59.77 %    60.14 ms
+      retrieval_compression        589   84.37 %   109.20 ms
+PASS  Project 300: 1,641 interactions
+      complete_history             568    0.00 %     0.00 ms
+      recent_context_retrieval     536   59.88 %    61.24 ms
+      retrieval_compression        537   83.27 %   106.75 ms

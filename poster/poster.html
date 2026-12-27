@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><style>
+@page { size: 841mm 1189mm; margin: 0 }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+body { font-family: Arial, "Liberation Sans", Helvetica, sans-serif; color: #172033; background: #fff;
+       -webkit-print-color-adjust: exact; print-color-adjust: exact }
+.sheet { width: 841mm; height: 1188mm; overflow: hidden; padding: 30mm 32mm; display: flex; flex-direction: column;
+         gap: 12mm; font-size: 32pt; line-height: 1.34 }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20mm;
+         border-bottom: 3mm solid #10325c; padding-bottom: 12mm }
+h1 { font-size: 86pt; line-height: 1.08; color: #10325c }
+.authors { font-size: 40pt; margin-top: 8mm }
+.logo { width: 190mm; max-height: 90mm; object-fit: contain }
+.missing { border: 1.5mm dashed #b00; color: #b00; text-align: center; padding: 14mm; font-size: 30pt }
+h2 { font-size: 52pt; color: #10325c; margin-bottom: 6mm }
+h3 { font-size: 38pt; margin-bottom: 5mm }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 18mm }
+.box { background: #eef3f9; padding: 10mm 12mm }
+ol, ul { padding-left: 13mm } li { margin-bottom: 3mm }
+.pipe { display: flex; align-items: stretch; gap: 3mm; font-size: 29pt; text-align: center }
+.step { flex: 1; border: 1mm solid #10325c; padding: 6mm 3mm; display: flex; flex-direction: column; justify-content: center }
+.step b { font-size: 33pt; display: block }
+.arrow { align-self: center; font-size: 40pt; color: #10325c }
+.note { font-size: 29pt; margin-top: 5mm }
+.metric { font-size: 29pt; margin-bottom: 7mm }
+table { width: 100%; border-collapse: collapse; font-size: 31pt }
+th, td { border-bottom: .5mm solid #b9c4d3; padding: 2.4mm 4mm; text-align: right }
+th:first-child { text-align: left }
+thead th { background: #10325c; color: #fff; font-weight: normal }
+.take { border-left: 4mm solid #10325c; padding: 2mm 0 2mm 9mm; font-size: 40pt }
+footer { margin-top: auto; border-top: 1.5mm solid #10325c; padding-top: 9mm; display: flex; gap: 15mm; font-size: 26pt }
+.qr { width: 75mm; height: 75mm; flex: none }
+</style></head><body><div class="sheet">
+
+<header>
+  <div>
+    <h1>Data Engineering for Long Term<br>AI Agent Memory Management</h1>
+    <div class="authors">Muhammad Zain · Hashim Ali<br>Data Engineering, Group 11 · University of Tartu · Fall 2026</div>
+  </div>
+  {{LOGO}}
+</header>
+
+<section class="two">
+  <div class="box">
+    <h2>Business objective</h2>
+    <p>Help people who design long-running AI agents choose a memory strategy, by showing how much context each
+    strategy removes and how much time it spends retrieving memories.</p>
+  </div>
+  <div class="box">
+    <h2>Selected questions</h2>
+    <ol>
+      <li>How much does each memory strategy reduce the selected context compared with the full history?</li>
+      <li>What is the average retrieval latency of each strategy?</li>
+    </ol>
+    <p class="note">Together they show the trade-off: less context to send, more time to fetch it.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Pipeline architecture</h2>
+  <div class="pipe">
+    <div class="step"><b>Sources</b>5,000 synthetic agent interactions<br>Public Apache Jira issues (JSON)</div><div class="arrow">→</div>
+    <div class="step"><b>Bronze</b>Raw rows and JSONB<br>validated, upserted, audited</div><div class="arrow">→</div>
+    <div class="step"><b>Staging · Silver</b>dbt views, then typed incremental tables</div><div class="arrow">→</div>
+    <div class="step"><b>Gold</b>Two star schemas<br>2 facts · 7 dimensions</div><div class="arrow">→</div>
+    <div class="step"><b>Dashboard</b>Streamlit<br>filter by project</div>
+  </div>
+  <p class="note">Apache Airflow runs one 7-task DAG; PostgreSQL 16 stores every layer; dbt runs 55 tests.
+  The dashboard reads <i>fact_agent_interaction</i> (one row per interaction) with <i>dim_project</i> and
+  <i>dim_memory_strategy</i>. Jira issues are not linked to agent interactions and are not used for these questions.</p>
+</section>
+
+<section class="two">
+  <div>
+    <h3>Q1 · Average context reduction (%)</h3>
+    <p class="metric">Mean over interactions of (1 − selected ÷ full-history tokens) × 100. n = {{TOTAL}}.</p>
+    {{REDUCTION_CHART}}
+    <p><b>Interpretation:</b> compression removes the most context ({{COMPRESSED_REDUCTION}} %), ahead of recent
+    context retrieval ({{RECENT_REDUCTION}} %). Sending less history is the lever for lower input cost.</p>
+    <p class="note"><b>Limitation:</b> less context is only useful if answers stay correct, and answer quality is not measured.</p>
+  </div>
+  <div>
+    <h3>Q2 · Average retrieval latency (ms)</h3>
+    <p class="metric">Mean retrieval_latency_ms over interactions. n = {{TOTAL}}.</p>
+    {{LATENCY_CHART}}
+    <p><b>Interpretation:</b> compression spends more time retrieving ({{COMPRESSED_LATENCY}} ms) than recent
+    context retrieval ({{RECENT_LATENCY}} ms).</p>
+    <p class="note"><b>Limitation:</b> complete history retrieves nothing, so its 0 ms is not a speed win. Model response time is not part of this metric.</p>
+  </div>
+</section>
+
+<section>
+  <h2>The pattern holds in every project (dashboard filter)</h2>
+  <table>
+    <thead>
+      <tr><th>Selection</th><th>Interactions</th><th>Recent: reduction %</th><th>Compression: reduction %</th><th>Recent: latency ms</th><th>Compression: latency ms</th></tr>
+    </thead>
+    <tbody>{{TABLE}}</tbody>
+  </table>
+</section>
+
+<section class="two">
+  <div class="take">
+    <b>Takeaway.</b> In this data, compression buys {{EXTRA_REDUCTION}} percentage points more context reduction
+    than recent context retrieval for {{EXTRA_LATENCY}} ms more retrieval time. Which is preferable depends on an
+    agent's latency budget and on answer quality, which this project cannot yet judge.
+  </div>
+  <div class="box">
+    <h3>Read the results with care</h3>
+    <ul>
+      <li>All agent data is <b>synthetic</b> (seed 42). The generator gives compression smaller contexts and longer
+      latencies, so the ranking is built in. It shows the pipeline works, not how real agents behave.</li>
+      <li>Strategies are compared on different random interactions, not the same questions.</li>
+      <li>Next step: run all three strategies on the same real questions and score the answers.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  {{QR}}
+  <div>
+    <b>Code and reproduction:</b> {{REPOSITORY}}<br><br>
+    <b>References</b><br>
+    [1] Maharana et al., <i>Evaluating Very Long-Term Conversational Memory of LLM Agents</i>, ACL 2024. aclanthology.org/2024.acl-long.747<br>
+    [2] Montgomery, Lüders, Maalej, <i>An Alternative Issue Tracking Dataset of Public Jira Repositories</i>, MSR 2022. zenodo.org/records/15719919<br>
+    [3] Documentation of PostgreSQL 16, Apache Airflow 2.10, dbt and Streamlit.
+  </div>
+</footer>
+
+</div></body></html>

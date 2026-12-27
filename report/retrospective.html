@@ -1,0 +1,126 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Project 3 Retrospective</title><style>
+@page { size: A4; margin: 18mm 18mm 18mm }
+body { font: 11pt/1.4 Arial, "Liberation Sans", sans-serif; color: #172033; margin: 0 }
+h1 { font-size: 19pt; margin: 0 0 1mm } h2 { font-size: 13pt; margin: 5mm 0 2mm; color: #10325c; break-after: avoid }
+h3 { font-size: 11pt; margin: 3mm 0 1mm; break-after: avoid } p { margin: 0 0 2.2mm } ul, ol { margin: 0 0 2.2mm; padding-left: 6mm }
+table { border-collapse: collapse; width: 100%; margin: 1mm 0 3mm; break-inside: avoid; font-size: 11pt }
+th, td { border: .3mm solid #b9c4d3; padding: 1.2mm 2mm; text-align: left; vertical-align: top } th { background: #eef3f9 }
+figure { margin: 2mm 0; break-inside: avoid; text-align: center } img { max-width: 76%; border: .3mm solid #b9c4d3 }
+code { font-family: Consolas, "Liberation Mono", monospace; font-size: 11pt; overflow-wrap: anywhere }
+</style></head><body>
+
+<h1>Project 3 Retrospective</h1>
+<p>Data Engineering for Long Term AI Agent Memory Management · University of Tartu · Group 11 ·
+Muhammad Zain, Hashim Ali</p>
+
+<h2>1. Selected questions, findings and limitations</h2>
+<p>Stakeholders are people designing long-running AI agents. We selected two of the five Project 1 questions because
+together they describe one decision: how much context a memory strategy removes, and what it costs in retrieval time.</p>
+<ol>
+<li>How much does each memory strategy reduce the selected context compared with full history?</li>
+<li>What is the average retrieval latency for each strategy?</li>
+</ol>
+<table>
+<tr><th>Strategy</th><th>Interactions</th><th>Avg. context reduction</th><th>Avg. retrieval latency</th></tr>
+<tr><td>complete_history</td><td>1,667</td><td>0.00 %</td><td>0.00 ms (no retrieval)</td></tr>
+<tr><td>recent_context_retrieval</td><td>1,667</td><td>60.02 %</td><td>60.35 ms</td></tr>
+<tr><td>retrieval_compression</td><td>1,666</td><td>83.80 %</td><td>108.54 ms</td></tr>
+</table>
+<p><b>Question 1.</b> The metric is the mean over interactions of <code>(1 − selected_context_tokens /
+full_history_tokens) × 100</code>, rounded per row and again after averaging. Compression removes the most context,
+23.78 percentage points more than recent context retrieval. For a designer this is the lever on input cost.
+Limitation: we do not measure whether answers stay correct with less context.</p>
+<p><b>Question 2.</b> The metric is the mean of <code>retrieval_latency_ms</code>. Compression takes 48.19 ms longer
+than recent context retrieval. Complete history has no retrieval step, so its 0 ms is not a speed advantage.
+Limitation: total answer time is not part of this metric.</p>
+<p><b>Across projects</b> the pattern is stable: reduction is 59.77–60.41 % (recent) and 83.27–84.37 % (compression),
+latency 59.72–61.24 ms and 106.75–109.61 ms. This consistency is expected from a random generator and is not
+independent evidence. All agent data is synthetic, and the generator gives compression smaller contexts and higher
+latency by construction, so the ranking is built in. The three strategies are also applied to different interactions,
+not to the same questions.</p>
+
+<figure><img src="../docs/screenshots/dashboard_project100.png" alt="Dashboard filtered to Project 100">
+<figcaption>Dashboard with the Project filter set to Project 100 (<code>dashboard/app.py</code>).</figcaption></figure>
+
+<h2>2. Work in Project 3 and changes since Projects 1 and 2</h2>
+<table>
+<tr><th>Stage</th><th>What changed</th><th>Why</th></tr>
+<tr><td>Project 1 → 2</td><td>The design became a running pipeline: Airflow, validation, audited idempotent loads,
+incremental dbt models, keys and tests; a second star schema for Jira JSON.</td><td>Repeatable runs, and evidence
+for the semi-structured extra credit.</td></tr>
+<tr><td>Project 2 → 3</td><td>A Streamlit dashboard on the Agent Gold tables, limited to two of the five
+questions.</td><td>One readable trade-off is more useful to the stakeholder than five separate charts.</td></tr>
+<tr><td>Project 3</td><td>Value labels, a fixed strategy order and a "no retrieval step" label.</td><td>Readers
+could take the empty 0 ms bar as fast retrieval.</td></tr>
+<tr><td>Project 3</td><td><code>dim_date</code> and the fact table now derive the date in UTC.</td><td>Dates
+depended on the database time zone (section 3).</td></tr>
+<tr><td>Project 3</td><td><code>scripts/check_dashboard.py</code> added; three unused scripts removed.</td><td>Check
+what is displayed, not only the SQL; keep the repository clean.</td></tr>
+</table>
+<p>The datasets and the grain of both fact tables did not change. Jira stays in the warehouse but is not on the
+dashboard, because its issues are not linked to the synthetic agent interactions.</p>
+
+<h3>Analytical correctness</h3>
+<p>The dashboard reads <code>gold.fact_agent_interaction</code> (one row per interaction) joined to
+<code>dim_project</code> and <code>dim_memory_strategy</code>. Both joins are many-to-one, so they cannot duplicate
+rows. The Project filter changes the interaction count, both charts and the table. The check script runs the app
+headless, selects each of the four filter options and compares what is displayed with values recalculated from the
+Silver token columns. All four pass (<code>docs/dashboard_check_output.txt</code>), for example Project 100:
+547 + 563 + 540 = 1,650 interactions. The direct SQL is in <code>sql/dashboard_validation.sql</code>.</p>
+<p><b>Data version:</b> agent file <code>v1</code> (seed 42, SHA-256 <code>088D06B65FAF209B295D3CDCC98773CC9FA541612348A2681803FA238ED45895</code>)
+and the committed 25-issue Jira sample. An earlier team run in Docker
+(<code>manual__project3_submission_v1_sample_20261224T2355</code>) passed all seven tasks. After the changes above,
+the DAG was run again on 25 December 2026 with Airflow 2.10.5 and PostgreSQL 16 without Docker: all seven tasks and
+all 55 dbt tests passed, with the same figures. The submitted version is the Git tag <code>project3-final</code>.</p>
+
+<h2>3. Challenges, attempted solutions and lessons</h2>
+<h3>Two different context-reduction values</h3>
+<p>We found an old 58.90 % next to 60.02 %. The first generator could select more context than the full history
+(70 of 1,667 recent-context rows, as low as −65.64 %). We capped the selected tokens, made validation and a dbt test
+reject the condition, and reran before using 60.02 % (<code>docs/synthetic_data.md</code>).
+<b>Lesson:</b> a plausible average can hide invalid rows; test the business rule on every row.</p>
+<h3>Results that depended on the server time zone</h3>
+<p>With the database in Europe/Tallinn, the monthly query returned 989 January interactions per strategy instead of
+the saved 992, 992 and 991, because a <code>TIMESTAMPTZ</code> was cast to <code>DATE</code> in the session time zone.
+The Docker database uses UTC, so earlier runs did not show it. We now convert to UTC before the cast; the saved output
+is reproduced even under Europe/Tallinn. The two dashboard metrics were not affected. All 55 dbt tests had passed with
+the defect. <b>Lesson:</b> passing tests only cover what they assert; reproduce results in a different environment.</p>
+<h3>Local setup versus repository defects</h3>
+<p>Dashboard startup failed because the ignored local <code>.env</code> contained a stray filename. We removed that
+line and then tested a separate clean clone configured from <code>.env.example</code>.
+<b>Lesson:</b> test the documented path without private files.</p>
+<h3>Justified improvements</h3>
+<ul>
+<li><b>Paired evaluation:</b> run all three strategies on the same questions, so differences are not caused by
+different random histories.</li>
+<li><b>Answer quality:</b> score answers against known facts; without it the trade-off cannot be decided.</li>
+<li><b>Link to Jira:</b> draw <code>issue_id</code> from the loaded issues, so memory can be analysed by issue type.</li>
+<li><b>Operations:</b> replace SequentialExecutor and SQLite metadata, so run history survives container
+recreation; run the pipeline and dashboard check automatically on every change.</li>
+</ul>
+
+<h2>4. Use of AI tools and assessment</h2>
+<p><b>ChatGPT and GitHub Copilot (VS Code):</b> discussion, task breakdown, repository inspection and documentation
+drafting; Copilot also helped inspect the generator and DAG and run the validation query.
+Shared conversation: <a href="https://chatgpt.com/share/6b070e8a-4260-83ed-9b95-2c106d85e061">chatgpt.com/share/6b070e8a-4260-83ed-9b95-2c106d85e061</a>.</p>
+<p><b>Claude (Anthropic), 25 December 2026:</b> reviewed the repository against the three project briefs, reran the
+pipeline, found the time-zone defect and wrote its fix, added the dashboard labels and the check script, built the
+poster and revised this retrospective and the README.</p>
+<p><b>Verified:</b> source version and seed, the file hash, seven DAG tasks, 55 dbt tests, row counts, keys, and the
+displayed values for every filter option. <b>Corrected:</b> the time-zone defect, and a claim in
+<code>docs/architecture.md</code> that pointed to an engine comparison the Project 2 report does not contain.
+<b>Rejected:</b> the pre-fix value 58.90 %.</p>
+<p><b>Remaining limitations:</b> AI tools can misread stale documents or state unsupported things, and code and text
+written by an assistant need review by the group. The runs confirm consistency for generated data, not real agent
+behaviour.</p>
+
+<h2>5. Contributions and references</h2>
+<table>
+<tr><th>Member</th><th>Role in Project 3</th><th>Share</th></tr>
+<tr><td>Muhammad Zain</td><td>Shared responsibility for analysis, validation, documentation and presentation</td><td>50 %</td></tr>
+<tr><td>Hashim Ali</td><td>Shared responsibility for analysis, validation, documentation and presentation</td><td>50 %</td></tr>
+</table>
+<p>Repository: github.com/muhammadzain727/agent-memory-pipeline. Key files: <code>dashboard/app.py</code>,
+<code>airflow/dags/agent_memory_pipeline.py</code>, <code>scripts/generate_synthetic_data.py</code>,
+<code>dbt/models/gold/</code>, <code>poster/</code>.</p>
+</body></html>

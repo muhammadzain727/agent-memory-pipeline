@@ -32,6 +32,13 @@ ORDER BY m.strategy_name
 """
 
 
+STRATEGY_ORDER = [
+    "complete_history",
+    "recent_context_retrieval",
+    "retrieval_compression",
+]
+
+
 def get_connection():
     password = os.getenv("POSTGRES_PASSWORD")
     if not password:
@@ -56,35 +63,42 @@ def query_dataframe(query, parameters=()):
     return pd.DataFrame(rows, columns=columns)
 
 
-def render_metric_chart(metrics, metric_column, axis_title):
-    chart = (
-        alt.Chart(alt.Data(values=metrics.to_dict(orient="records")))
-        .mark_bar()
-        .encode(
-            x=alt.X(
-                f"{metric_column}:Q",
-                title=axis_title,
-                axis=alt.Axis(format=".2f"),
-                scale=alt.Scale(domainMin=0),
-            ),
-            y=alt.Y(
-                "strategy_name:N",
-                title="Memory strategy",
-                axis=alt.Axis(labelLimit=300),
-            ),
-            tooltip=[
-                alt.Tooltip("strategy_name:N", title="Memory strategy"),
-                alt.Tooltip("interaction_count:Q", title="Interactions", format=","),
-                alt.Tooltip(
-                    f"{metric_column}:Q",
-                    title=axis_title,
-                    format=".2f",
-                ),
-            ],
-        )
-        .properties(height=200)
+def render_metric_chart(metrics, metric_column, axis_title, value_suffix):
+    data = metrics.copy()
+    data["value_label"] = data[metric_column].map(
+        lambda value: f"{value:.2f}{value_suffix}"
     )
-    st.altair_chart(chart, use_container_width=True)
+    if metric_column == "avg_retrieval_latency_ms":
+        # 0 ms for complete_history means "nothing was retrieved".
+        data.loc[
+            data["strategy_name"] == "complete_history", "value_label"
+        ] = "no retrieval step"
+
+    base = alt.Chart(alt.Data(values=data.to_dict(orient="records"))).encode(
+        x=alt.X(
+            f"{metric_column}:Q",
+            title=axis_title,
+            # Head room so the label after the longest bar is not cut off.
+            scale=alt.Scale(domain=[0, max(data[metric_column].max() * 1.2, 1)]),
+        ),
+        y=alt.Y(
+            "strategy_name:N",
+            title="Memory strategy",
+            sort=STRATEGY_ORDER,
+            axis=alt.Axis(labelLimit=300),
+        ),
+    )
+    bars = base.mark_bar().encode(
+        tooltip=[
+            alt.Tooltip("strategy_name:N", title="Memory strategy"),
+            alt.Tooltip("interaction_count:Q", title="Interactions", format=","),
+            alt.Tooltip(f"{metric_column}:Q", title=axis_title, format=".2f"),
+        ]
+    )
+    labels = base.mark_text(align="left", dx=6, fontSize=13, color="#808495").encode(
+        text="value_label:N"
+    )
+    st.altair_chart((bars + labels).properties(height=200), use_container_width=True)
 
 
 st.set_page_config(page_title="Agent Memory Strategy Analysis", layout="wide")
@@ -137,12 +151,17 @@ if metrics.empty:
 
 total_interactions = int(metrics["interaction_count"].sum())
 st.metric("Interactions in selection", f"{total_interactions:,}")
+st.caption(
+    f"Project filter: {selected_project_name}. It changes the interaction count, "
+    "both charts and the table below."
+)
 
 st.subheader("Context reduction by memory strategy")
 render_metric_chart(
     metrics,
     "avg_context_reduction_pct",
     "Average context reduction (%)",
+    "%",
 )
 
 st.subheader("Retrieval latency by memory strategy")
@@ -150,6 +169,7 @@ render_metric_chart(
     metrics,
     "avg_retrieval_latency_ms",
     "Average retrieval latency (ms)",
+    " ms",
 )
 
 st.subheader("Metric values by memory strategy")

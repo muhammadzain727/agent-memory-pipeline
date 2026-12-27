@@ -16,7 +16,7 @@ The architecture consists of five main components:
 2. **Ingestion:** Python scripts load source records into PostgreSQL.
 3. **Orchestration:** Airflow manages task execution and dependencies.
 4. **Transformation:** dbt creates staging, Silver and Gold models.
-5. **Analytics:** SQL queries analyse the Gold star schema.
+5. **Analytics:** SQL queries and a Streamlit dashboard analyse the Gold star schema.
 
 ## 3. Architecture Flow
 
@@ -37,6 +37,7 @@ flowchart TD
 
     I --> J
     J --> K["Analytical SQL Queries"]
+    J --> N["Streamlit Dashboard"]
     K --> L["Business Results"]
 
     M["Apache Airflow"] -.-> B
@@ -110,6 +111,8 @@ The Agent Silver model contains 5,000 experiment interactions. The Jira Silver m
 
 ### Gold Layer
 
+Calendar dates (`date_key`) are taken in UTC, independent of the database server time zone.
+
 The Gold layer provides two analytical star schemas.
 
 **Agent star schema** (grain: one agent interaction)
@@ -176,7 +179,18 @@ The project contains 55 dbt tests: unique and not null checks on every key, acce
 
 ## 8. Database Design and Technology Selection
 
-PostgreSQL 16 was selected as the database engine because it provides relational data storage, SQL querying, JSONB support, primary and foreign key constraints, and compatibility with Airflow and dbt. The full justification (data volume, query patterns, update patterns, deployment, and a comparison with DuckDB and ClickHouse) is in P2_Group11.pdf, section 2.
+PostgreSQL 16 was selected for this workload:
+
+* **Query patterns:** grouped aggregations over a small star schema with many-to-one joins.
+* **Data volume:** 5,000 agent interactions and up to 10,000 Jira issues, far below the size at which a columnar engine matters.
+* **Update patterns:** repeated loads upsert rows on a business key, and incremental models replace changed rows. Row-level updates and enforced primary and foreign keys are a natural fit.
+* **Semi-structured data:** JSONB keeps the complete Jira records next to the relational tables.
+* **Deployment:** one server in Docker Compose that Airflow, dbt and the dashboard can use at the same time.
+
+| Alternative | Why it was not chosen |
+|---|---|
+| DuckDB | Columnar and simple to run, but an embedded file database where only one process can write, which is awkward when Airflow, dbt and the dashboard are separate containers. |
+| ClickHouse | Very fast on large analytical scans, but frequent upserts and enforced foreign keys do not fit its model, and it adds operational work that this data volume does not justify. |
 
 The database separates data into four schemas:
 
