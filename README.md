@@ -1,6 +1,6 @@
 ﻿# Data Engineering for Long Term AI Agent Memory Management
 
-Projects 1-3, Data Engineering, University of Tartu, fall 2026. Project 2 implementation report: [`P2_Group11.pdf`](P2_Group11.pdf). Project 3 deliverables: the dashboard (`dashboard/`), [`Retrospective.pdf`](Retrospective.pdf) and [`Poster.pdf`](Poster.pdf). Final submitted commit and Git tag: to be recorded after the final version is committed and tagged.
+Projects 1-3, Data Engineering, University of Tartu, fall 2026. Project 2 implementation report: [`P2_Group11.pdf`](P2_Group11.pdf). Project 3 deliverables: the dashboard (`dashboard/`), [`Retrospective.pdf`](Retrospective.pdf) and [`Poster.pdf`](Poster.pdf). Final submitted version: Git tag `project3-final` on the final Project 3 commit.
 
 ## 1. Project overview
 
@@ -109,7 +109,7 @@ The dashboard answers two questions for stakeholders choosing an agent memory st
 
 Both metrics are computed at one row per `gold.fact_agent_interaction`, joined to `gold.dim_project` and `gold.dim_memory_strategy`. Context reduction is the arithmetic mean of `context_reduction_pct`, in percent; latency is the arithmetic mean of `retrieval_latency_ms`, in milliseconds. Both are rounded to two decimal places. The Project filter applies to both charts and the metric table. `complete_history` has zero retrieval latency because it does not perform retrieval; this is not a like-for-like latency advantage.
 
-The submitted results use the deterministic Agent `v1` generator (seed 42), 5,000 interactions (file SHA-256 `088D06B65FAF209B295D3CDCC98773CC9FA541612348A2681803FA238ED45895`), and the committed 25-issue Jira sample. A team run in Docker (`manual__project3_submission_v1_sample_20261224T2355`) passed all seven tasks. After the final changes the DAG was run again on 25 December 2026 (`airflow dags test`, Airflow 2.10.5 and PostgreSQL 16 without Docker): all seven tasks and all 55 dbt tests passed with the same figures.
+The submitted results use the deterministic Agent `v1` generator (seed 42), 5,000 interactions (file SHA-256 `088D06B65FAF209B295D3CDCC98773CC9FA541612348A2681803FA238ED45895`), and the committed 25-issue Jira sample. A team run in Docker (`manual__project3_submission_v1_sample_20261224T2355`) passed all seven tasks. After the final changes, an offline `airflow dags test` on 25 December 2026 passed all seven tasks and all 55 dbt tests. The latest recorded Docker run on `main`, `manual__2026-12-27T20:22:12+00:00`, also passed all seven tasks; its dashboard check returned four `PASS` lines with the same results. See `docs/dashboard_validation_results.txt` and `docs/dashboard_check_output.txt`.
 
 The all-project SQL check returned:
 
@@ -263,7 +263,7 @@ python report/build_retrospective.py
 
 Offline mode reuses the saved, validated values and does not need a PostgreSQL driver. To query Gold instead, install `psycopg2-binary==2.9.10` from `poster/requirements.txt`, use a Python version with a compatible wheel (or configure the PostgreSQL client build tools), and set `POSTGRES_PASSWORD`; the database is expected at `localhost:5433`.
 
-**Poster status:** The supplied University of Tartu logo is stored unchanged at `poster/ut_logo.png`. `Poster.pdf` was rebuilt in A0 portrait format from the saved validated `poster/results.json`. On 27 December 2026, Docker Compose built and started all services, the Agent DAG completed all seven tasks, and `scripts/check_dashboard.py` returned four `PASS` lines; see `docs/dashboard_check_output.txt` and `docs/dashboard_validation_results.txt`.
+**Poster status:** The supplied University of Tartu logo is stored unchanged at `poster/ut_logo.png`. `Poster.pdf` was rebuilt in A0 portrait format from the saved validated `poster/results.json`. The latest recorded Docker validation on 27 December 2026 used Airflow run `manual__2026-12-27T20:22:12+00:00`; all seven DAG tasks succeeded and `scripts/check_dashboard.py` returned four `PASS` lines. The Docker daemon was unavailable during the 31 December documentation check, so that validation was not rerun. See `docs/dashboard_check_output.txt` and `docs/dashboard_validation_results.txt`.
 
 ## 10. Repository layout
 

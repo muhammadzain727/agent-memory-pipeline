@@ -21,7 +21,7 @@ Query source: sql/dashboard_validation.sql
 (3 rows)
 
 Latest Docker validation, 2026-12-27:
-Airflow run manual__2026-12-27T20:03:21+00:00; all seven task instances succeeded.
+Airflow run manual__2026-12-27T20:22:12+00:00; all seven task instances succeeded.
 docker compose exec dashboard python /app/check_dashboard.py returned four PASS lines:
 All projects = 5,000; Project 100 = 1,650; Project 200 = 1,709; Project 300 = 1,641.
 All metric values matched the outputs above.
